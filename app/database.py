@@ -71,6 +71,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     pic_user_id INTEGER,
     manual_status TEXT NOT NULL,
     priority TEXT NOT NULL DEFAULT 'Normal',
+    start_date TEXT,
+    end_date TEXT,
     deadline TEXT,
     completed_at TEXT,
     next_action TEXT,
@@ -118,6 +120,24 @@ CREATE TABLE IF NOT EXISTS master_values (
     archived_at TEXT,
     UNIQUE(category, value)
 );
+
+CREATE INDEX IF NOT EXISTS idx_opportunities_active_updated
+ON opportunities(archived_at, updated_at DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_active_opportunity
+ON tasks(archived_at, opportunity_id, manual_status);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_active_phase
+ON tasks(archived_at, phase_id, sort_order, id);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_deadline
+ON tasks(archived_at, deadline, id);
+
+CREATE INDEX IF NOT EXISTS idx_phases_active_opportunity
+ON phases(opportunity_id, archived_at, order_index, id);
+
+CREATE INDEX IF NOT EXISTS idx_contacts_name_department
+ON contacts(name, department_name);
 """
 
 
@@ -145,6 +165,7 @@ class DatabaseManager:
         with self.connection() as conn:
             conn.executescript(SCHEMA)
             self._migrate_phases_table(conn)
+            self._migrate_tasks_table(conn)
             self._seed_master_values(conn)
 
     def exists(self) -> bool:
@@ -211,3 +232,21 @@ class DatabaseManager:
         )
         conn.execute("DROP TABLE phases_legacy")
         conn.execute("PRAGMA foreign_keys = ON;")
+
+    def _migrate_tasks_table(self, conn) -> None:
+        columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(tasks)").fetchall()
+        }
+        if "start_date" not in columns:
+            conn.execute("ALTER TABLE tasks ADD COLUMN start_date TEXT")
+        if "end_date" not in columns:
+            conn.execute("ALTER TABLE tasks ADD COLUMN end_date TEXT")
+        conn.execute(
+            """
+            UPDATE tasks
+            SET end_date = deadline
+            WHERE end_date IS NULL
+              AND deadline IS NOT NULL
+            """
+        )

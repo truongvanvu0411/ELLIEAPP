@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import tkinter as tk
+from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog
 
 import customtkinter as ctk
-from PIL import Image
+from PIL import Image, ImageDraw
+from tkcalendar import Calendar
 
 from app.constants import (
     APP_NAME,
@@ -118,18 +120,24 @@ class TaskMNGApp(ctk.CTk):
 
         self.current_view: str | None = None
         self.views: dict[str, BaseView] = {}
+        self.pending_view_refresh: dict[str, str] = {}
         self.toast_frame: ctk.CTkFrame | None = None
         self.toast_after_id: str | None = None
         self.sidebar_collapsed = False
+        self.sidebar_width_expanded = 214
+        self.sidebar_width_collapsed = 78
+        self.sidebar_animation_after_id: str | None = None
+        self.sidebar_target_width = self.sidebar_width_expanded
         self.nav_button_labels = {
-            "dashboard": ("Dashboard", "D"),
-            "opportunities": ("Opportunities", "O"),
-            "board": ("Task Board", "T"),
-            "settings": ("Settings", "S"),
+            "dashboard": "Dashboard",
+            "opportunities": "Opportunities",
+            "board": "Task Board",
+            "settings": "Settings",
         }
         self.window_icon = None
         self.brand_logo_large = None
         self.brand_logo_small = None
+        self.nav_icons: dict[str, ctk.CTkImage] = {}
 
         self._load_brand_assets()
         self._build_shell()
@@ -145,6 +153,35 @@ class TaskMNGApp(ctk.CTk):
         self.brand_logo_large = ctk.CTkImage(light_image=image, dark_image=image, size=(76, 76))
         self.brand_logo_small = ctk.CTkImage(light_image=image, dark_image=image, size=(34, 34))
 
+    def _make_nav_icon(self, key: str) -> ctk.CTkImage:
+        size = 22
+        image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+        ink = (27, 33, 89, 255)
+        accent = (92, 96, 232, 255)
+        if key == "dashboard":
+            for x, y in ((3, 3), (12, 3), (3, 12), (12, 12)):
+                draw.rounded_rectangle((x, y, x + 7, y + 7), radius=2, outline=ink, width=2, fill=accent if x == 3 and y == 3 else None)
+        elif key == "opportunities":
+            draw.rounded_rectangle((4, 4, 17, 17), radius=4, outline=ink, width=2)
+            draw.line((7, 8, 15, 8), fill=accent, width=2)
+            draw.line((7, 12, 13, 12), fill=ink, width=2)
+        elif key == "board":
+            draw.rounded_rectangle((3, 4, 7, 18), radius=2, fill=accent)
+            draw.rounded_rectangle((10, 7, 14, 18), radius=2, fill=ink)
+            draw.rounded_rectangle((17, 5, 20, 15), radius=2, fill=accent)
+        else:
+            draw.ellipse((5, 5, 17, 17), outline=ink, width=2)
+            draw.ellipse((9, 9, 13, 13), fill=accent)
+            draw.line((11, 2, 11, 6), fill=ink, width=2)
+            draw.line((11, 16, 11, 20), fill=ink, width=2)
+            draw.line((2, 11, 6, 11), fill=ink, width=2)
+            draw.line((16, 11, 20, 11), fill=ink, width=2)
+        return ctk.CTkImage(light_image=image, dark_image=image, size=(size, size))
+
+    def _prepare_nav_icons(self):
+        self.nav_icons = {key: self._make_nav_icon(key) for key in self.nav_button_labels}
+
     def apply_window_icon(self, window):
         if self.window_icon is not None:
             window.iconphoto(False, self.window_icon)
@@ -153,19 +190,21 @@ class TaskMNGApp(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        self.sidebar = ctk.CTkFrame(self, width=250, corner_radius=0, fg_color=PALETTE["surface_0"])
+        self._prepare_nav_icons()
+
+        self.sidebar = ctk.CTkFrame(self, width=self.sidebar_width_expanded, corner_radius=0, fg_color=PALETTE["surface_0"])
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         self.sidebar.grid_propagate(False)
 
         self.sidebar_top = ctk.CTkFrame(self.sidebar, fg_color="transparent")
-        self.sidebar_top.pack(fill="x", padx=18, pady=(16, 10))
+        self.sidebar_top.pack(fill="x", padx=16, pady=(14, 8))
         self.sidebar_top.grid_columnconfigure(0, weight=1)
         self.toggle_button = ctk.CTkButton(
             self.sidebar_top,
-            text="<<",
-            width=38,
+            text="<",
+            width=34,
             height=34,
-            corner_radius=12,
+            corner_radius=17,
             fg_color=PALETTE["surface_2"],
             text_color=PALETTE["ink_900"],
             command=self.toggle_sidebar,
@@ -173,41 +212,45 @@ class TaskMNGApp(ctk.CTk):
         self.toggle_button.grid(row=0, column=1, sticky="e")
 
         self.brand = ctk.CTkFrame(self.sidebar, fg_color=PALETTE["primary_700"], corner_radius=24)
-        self.brand.pack(fill="x", padx=18, pady=(0, 14))
+        self.brand.pack(fill="x", padx=14, pady=(0, 10))
         self.brand.grid_columnconfigure(1, weight=1)
 
         self.brand_logo = ctk.CTkLabel(self.brand, text="", image=self.brand_logo_large)
-        self.brand_logo.grid(row=0, column=0, rowspan=2, padx=(18, 14), pady=18, sticky="w")
+        self.brand_logo.grid(row=0, column=0, rowspan=2, padx=(16, 12), pady=16, sticky="w")
         self.brand_title = ctk.CTkLabel(
             self.brand,
             text=APP_NAME,
-            font=ctk.CTkFont(size=24, weight="bold"),
+            font=ctk.CTkFont(size=22, weight="bold"),
             text_color="white",
         )
-        self.brand_title.grid(row=0, column=1, sticky="sw", padx=(0, 18), pady=(18, 4))
+        self.brand_title.grid(row=0, column=1, sticky="sw", padx=(0, 16), pady=(16, 2))
         self.brand_subtitle = ctk.CTkLabel(
             self.brand,
             text="Local-first desktop workflow",
-            font=ctk.CTkFont(size=13),
+            font=ctk.CTkFont(size=12),
             text_color="#EEF0FF",
             justify="left",
         )
-        self.brand_subtitle.grid(row=1, column=1, sticky="nw", padx=(0, 18), pady=(0, 18))
+        self.brand_subtitle.grid(row=1, column=1, sticky="nw", padx=(0, 16), pady=(0, 16))
 
         self.nav_buttons: dict[str, ctk.CTkButton] = {}
-        for key, (label, _short) in self.nav_button_labels.items():
+        for key, label in self.nav_button_labels.items():
             button = ctk.CTkButton(
                 self.sidebar,
                 text=label,
+                image=self.nav_icons[key],
+                compound="left",
                 anchor="w",
-                height=42,
-                corner_radius=14,
+                height=46,
+                corner_radius=18,
                 fg_color="transparent",
                 hover_color=PALETTE["surface_2"],
                 text_color=PALETTE["ink_900"],
+                font=ctk.CTkFont(size=14, weight="bold"),
+                border_spacing=14,
                 command=lambda name=key: self.show_view(name),
             )
-            button.pack(fill="x", padx=16, pady=4)
+            button.pack(fill="x", padx=12, pady=4)
             self.nav_buttons[key] = button
 
         self.footer = ctk.CTkLabel(
@@ -215,8 +258,9 @@ class TaskMNGApp(ctk.CTk):
             text="Theme: violet to lilac\nData: local SQLite",
             justify="left",
             text_color=PALETTE["ink_700"],
+            font=ctk.CTkFont(size=11),
         )
-        self.footer.pack(side="bottom", anchor="w", padx=18, pady=18)
+        self.footer.pack(side="bottom", anchor="w", padx=14, pady=14)
 
         self.content = ctk.CTkFrame(self, fg_color=PALETTE["surface_1"], corner_radius=0)
         self.content.grid(row=0, column=1, sticky="nsew")
@@ -231,35 +275,86 @@ class TaskMNGApp(ctk.CTk):
         for view in self.views.values():
             view.grid(row=0, column=0, sticky="nsew")
 
-    def toggle_sidebar(self):
-        self.sidebar_collapsed = not self.sidebar_collapsed
-        collapsed = self.sidebar_collapsed
-        self.sidebar.configure(width=92 if collapsed else 250)
-        self.toggle_button.configure(text=">>" if collapsed else "<<")
+    def _apply_sidebar_state(self, collapsed: bool):
+        self.sidebar_collapsed = collapsed
+        self.sidebar_target_width = self.sidebar_width_collapsed if collapsed else self.sidebar_width_expanded
+        self.toggle_button.configure(text=">" if collapsed else "<")
         self.brand_logo.configure(image=self.brand_logo_small if collapsed else self.brand_logo_large)
-        self.brand_title.configure(text="E" if collapsed else APP_NAME, font=ctk.CTkFont(size=20 if collapsed else 24, weight="bold"))
+        self.brand_title.configure(text="" if collapsed else APP_NAME, font=ctk.CTkFont(size=22, weight="bold"))
         self.brand_subtitle.configure(text="" if collapsed else "Local-first desktop workflow")
         self.footer.configure(text="" if collapsed else "Theme: violet to lilac\nData: local SQLite")
+        self.brand.grid_columnconfigure(1, weight=0 if collapsed else 1)
         for key, button in self.nav_buttons.items():
-            full, short = self.nav_button_labels[key]
-            button.configure(text=short if collapsed else full, anchor="center" if collapsed else "w")
+            button.configure(
+                text="" if collapsed else self.nav_button_labels[key],
+                anchor="center" if collapsed else "w",
+                width=50 if collapsed else 0,
+                border_spacing=0 if collapsed else 14,
+            )
+        self.sidebar_top.pack_configure(padx=12 if collapsed else 16)
+        self.brand.pack_configure(padx=10 if collapsed else 14)
+        self.footer.pack_configure(padx=10 if collapsed else 14)
         self.update_idletasks()
+
+    def _animate_sidebar(self, target_width: int):
+        if self.sidebar_animation_after_id:
+            self.after_cancel(self.sidebar_animation_after_id)
+            self.sidebar_animation_after_id = None
+        current_width = int(float(self.sidebar.cget("width")))
+        if current_width == target_width:
+            self.sidebar.configure(width=target_width)
+            return
+        delta = target_width - current_width
+        step = max(8, abs(delta) // 5)
+        next_width = current_width + step if delta > 0 else current_width - step
+        if (delta > 0 and next_width > target_width) or (delta < 0 and next_width < target_width):
+            next_width = target_width
+        self.sidebar.configure(width=next_width)
+        self.update_idletasks()
+        if next_width != target_width:
+            self.sidebar_animation_after_id = self.after(12, lambda: self._animate_sidebar(target_width))
+        else:
+            self.sidebar_animation_after_id = None
+
+    def toggle_sidebar(self):
+        self._apply_sidebar_state(not self.sidebar_collapsed)
+        self._animate_sidebar(self.sidebar_target_width)
+
+    def schedule_view_refresh(self, name: str, delay_ms: int = 1):
+        if name not in self.views:
+            return
+        if name in self.pending_view_refresh:
+            self.after_cancel(self.pending_view_refresh[name])
+        after_id = self.after(delay_ms, lambda view_name=name: self._run_view_refresh(view_name))
+        self.pending_view_refresh[name] = after_id
+
+    def _run_view_refresh(self, name: str):
+        self.pending_view_refresh.pop(name, None)
+        if name not in self.views:
+            return
+        view = self.views[name]
+        view.refresh()
+        view.mark_clean()
 
     def show_view(self, name: str):
         self.current_view = name
         self.views[name].tkraise()
-        self.views[name].refresh()
         for key, button in self.nav_buttons.items():
             button.configure(
                 fg_color=PALETTE["primary_500"] if key == name else "transparent",
                 text_color="white" if key == name else PALETTE["ink_900"],
             )
+        view = self.views[name]
+        if view.needs_refresh():
+            self.schedule_view_refresh(name)
 
     def refresh_views(self, *names: str):
         targets = names or tuple(self.views.keys())
         for name in targets:
             if name in self.views:
-                self.views[name].refresh()
+                self.views[name].mark_dirty()
+                if name == self.current_view:
+                    self.schedule_view_refresh(name)
 
     def show_toast(self, message: str, level: str = "info"):
         colors = {
@@ -300,12 +395,135 @@ class BaseView(ctk.CTkFrame):
     def __init__(self, master, app: TaskMNGApp):
         super().__init__(master, fg_color=PALETTE["surface_1"], corner_radius=0)
         self.app = app
+        self.is_dirty = True
+        self.has_refreshed = False
 
     def refresh(self):
         return None
 
+    def mark_dirty(self):
+        self.is_dirty = True
+
+    def mark_clean(self):
+        self.is_dirty = False
+        self.has_refreshed = True
+
+    def needs_refresh(self) -> bool:
+        return self.is_dirty or not self.has_refreshed
+
     def toast(self, message: str, level: str = "info"):
         self.app.show_toast(message, level)
+
+
+class VirtualizedList(ctk.CTkFrame):
+    def __init__(self, master, item_height: int, fg_color: str, empty_text: str, overscan: int = 3):
+        super().__init__(master, fg_color=fg_color, corner_radius=0)
+        self.item_height = item_height
+        self.empty_text = empty_text
+        self.overscan = overscan
+        self.items: list[dict] = []
+        self.renderer = None
+        self.rendered_range: tuple[int, int] | None = None
+
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+
+        self.canvas = tk.Canvas(self, bg=PALETTE["surface_1"], highlightthickness=0, bd=0)
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        self.scrollbar = ctk.CTkScrollbar(self, orientation="vertical", command=self._on_scrollbar)
+        self.scrollbar.grid(row=0, column=1, sticky="ns")
+        self.canvas.configure(yscrollcommand=self._on_canvas_scroll)
+
+        self.inner = ctk.CTkFrame(self.canvas, fg_color="transparent")
+        self.inner_window = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.top_spacer = tk.Frame(self.inner, height=0, bg=PALETTE["surface_1"])
+        self.top_spacer.pack(fill="x")
+        self.content = ctk.CTkFrame(self.inner, fg_color="transparent")
+        self.content.pack(fill="x")
+        self.bottom_spacer = tk.Frame(self.inner, height=0, bg=PALETTE["surface_1"])
+        self.bottom_spacer.pack(fill="x")
+
+        self.canvas.bind("<Configure>", self._on_canvas_configure)
+        self.inner.bind("<Configure>", self._on_inner_configure)
+
+    def set_items(self, items: list[dict], renderer):
+        self.items = items
+        self.renderer = renderer
+        self.rendered_range = None
+        self._render_visible(force=True)
+
+    def _on_scrollbar(self, *args):
+        self.canvas.yview(*args)
+        self._render_visible()
+
+    def _on_canvas_scroll(self, first, last):
+        self.scrollbar.set(first, last)
+        self._render_visible()
+
+    def _on_canvas_configure(self, event):
+        self.canvas.itemconfigure(self.inner_window, width=event.width)
+        self._render_visible()
+
+    def _on_inner_configure(self, _event=None):
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+
+    def _on_mousewheel(self, event):
+        delta = event.delta
+        if delta == 0 and getattr(event, "num", None) == 4:
+            delta = 120
+        elif delta == 0 and getattr(event, "num", None) == 5:
+            delta = -120
+        direction = -1 if delta > 0 else 1
+        self.canvas.yview_scroll(direction, "units")
+        self._render_visible()
+        return "break"
+
+    def _bind_mousewheel_recursive(self, widget):
+        widget.bind("<MouseWheel>", self._on_mousewheel)
+        widget.bind("<Button-4>", self._on_mousewheel)
+        widget.bind("<Button-5>", self._on_mousewheel)
+        for child in widget.winfo_children():
+            self._bind_mousewheel_recursive(child)
+
+    def _set_spacer_height(self, spacer, value: int):
+        spacer.configure(height=max(0, value))
+        spacer.pack_propagate(False)
+
+    def _render_visible(self, force: bool = False):
+        if self.renderer is None:
+            return
+        total = len(self.items)
+        if total == 0:
+            if force or self.rendered_range != (0, 0):
+                for child in self.content.winfo_children():
+                    child.destroy()
+                self._set_spacer_height(self.top_spacer, 0)
+                self._set_spacer_height(self.bottom_spacer, 0)
+                ctk.CTkLabel(self.content, text=self.empty_text, text_color=PALETTE["ink_700"]).pack(anchor="w", padx=8, pady=8)
+                self.rendered_range = (0, 0)
+            return
+
+        viewport_height = max(self.canvas.winfo_height(), self.item_height)
+        top_y = max(self.canvas.canvasy(0), 0)
+        start = max(0, int(top_y // self.item_height) - self.overscan)
+        end = min(total, int((top_y + viewport_height) // self.item_height) + self.overscan + 1)
+        target_range = (start, end)
+        if not force and target_range == self.rendered_range:
+            return
+
+        for child in self.content.winfo_children():
+            child.destroy()
+        self._set_spacer_height(self.top_spacer, start * self.item_height)
+        self._set_spacer_height(self.bottom_spacer, max(0, (total - end) * self.item_height))
+
+        for item in self.items[start:end]:
+            widget = self.renderer(self.content, item)
+            if widget is not None:
+                self._bind_mousewheel_recursive(widget)
+
+        self.rendered_range = target_range
+        self.update_idletasks()
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
 
 
 class DashboardView(BaseView):
@@ -370,7 +588,13 @@ class OpportunitiesView(BaseView):
         self.current_tasks: list[dict] = []
         self.current_opportunity: dict | None = None
         self.current_stages: list[dict] = []
+        self.tasks_by_stage: dict[int, list[dict]] = {}
+        self.opportunities_cache: list[dict] = []
         self.search_var = tk.StringVar()
+        self.task_search_var = tk.StringVar()
+        self.task_stage_filter_var = tk.StringVar(value="All Pairs")
+        self.task_status_filter_var = tk.StringVar(value="All Task Statuses")
+        self._list_render_after_id: str | None = None
 
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(1, weight=1)
@@ -386,8 +610,6 @@ class OpportunitiesView(BaseView):
         action_specs = (
             ("Import Excel", self.import_excel, True),
             ("New Opportunity", self.open_new_opportunity, True),
-            ("Add Stage-Status", self.open_new_stage, False),
-            ("Add Task", self.open_new_task, False),
         )
         for idx, (label, command, primary) in enumerate(action_specs):
             ctk.CTkButton(
@@ -411,9 +633,15 @@ class OpportunitiesView(BaseView):
         )
         self.search_entry = ctk.CTkEntry(self.list_panel, textvariable=self.search_var, placeholder_text="Search opportunity")
         self.search_entry.grid(row=1, column=0, sticky="ew", padx=18, pady=(0, 10))
-        self.search_entry.bind("<KeyRelease>", lambda _event: self.render_opportunities())
-        self.list_scroll = ctk.CTkScrollableFrame(self.list_panel, fg_color=PALETTE["surface_1"])
-        self.list_scroll.grid(row=2, column=0, padx=12, pady=(0, 12), sticky="nsew")
+        self.search_entry.bind("<KeyRelease>", lambda _event: self._schedule_list_render())
+        self.list_virtual = VirtualizedList(
+            self.list_panel,
+            item_height=94,
+            fg_color=PALETTE["surface_1"],
+            empty_text="No opportunities found.",
+            overscan=4,
+        )
+        self.list_virtual.grid(row=2, column=0, padx=12, pady=(0, 12), sticky="nsew")
 
         self.detail_panel = ctk.CTkFrame(self, fg_color=PALETTE["surface_0"], border_width=1, border_color=PALETTE["border_soft"])
         self.detail_panel.grid(row=1, column=1, padx=(12, 24), pady=(0, 24), sticky="nsew")
@@ -427,12 +655,12 @@ class OpportunitiesView(BaseView):
             text_color=PALETTE["ink_900"],
         )
         self.summary_title.grid(row=0, column=0, sticky="w", padx=18, pady=(18, 6))
-        self.summary_meta = ctk.CTkLabel(self.detail_panel, text="", text_color=PALETTE["ink_700"], justify="left")
-        self.summary_meta.grid(row=1, column=0, sticky="w", padx=18)
+        self.summary_strip = ctk.CTkFrame(self.detail_panel, fg_color="transparent")
+        self.summary_strip.grid(row=1, column=0, sticky="ew", padx=18, pady=(0, 8))
 
         self.detail_actions = ctk.CTkFrame(self.detail_panel, fg_color="transparent")
-        self.detail_actions.grid(row=2, column=0, sticky="ew", padx=18, pady=(14, 10))
-        self.detail_actions.grid_columnconfigure(6, weight=1)
+        self.detail_actions.grid(row=2, column=0, sticky="ew", padx=18, pady=(0, 10))
+        self.detail_actions.grid_columnconfigure(4, weight=1)
         self.edit_opp_button = ctk.CTkButton(self.detail_actions, text="Edit Opportunity", command=self.open_edit_opportunity)
         self.edit_opp_button.grid(row=0, column=0, padx=(0, 8))
         self.delete_opp_button = ctk.CTkButton(
@@ -443,48 +671,66 @@ class OpportunitiesView(BaseView):
             command=self.confirm_delete_opportunity,
         )
         self.delete_opp_button.grid(row=0, column=1, padx=(0, 12))
-        self.edit_stage_button = ctk.CTkButton(self.detail_actions, text="Edit Stage", command=self.open_edit_stage)
-        self.edit_stage_button.grid(row=0, column=2, padx=(0, 8))
-        self.delete_stage_button = ctk.CTkButton(
+        ctk.CTkButton(
             self.detail_actions,
-            text="Delete Stage",
-            fg_color=PALETTE["danger"],
-            hover_color="#B94E66",
-            command=self.confirm_delete_stage,
-        )
-        self.delete_stage_button.grid(row=0, column=3, padx=(0, 12))
-        self.edit_task_button = ctk.CTkButton(self.detail_actions, text="Edit Task", command=self.open_edit_task)
-        self.edit_task_button.grid(row=0, column=4, padx=(0, 8))
-        self.delete_task_button = ctk.CTkButton(
+            text="Add Pair",
+            command=lambda: self._scroll_to_widget(self.stage_table_card),
+        ).grid(row=0, column=2, padx=(0, 8))
+        ctk.CTkButton(
             self.detail_actions,
-            text="Delete Task",
-            fg_color=PALETTE["danger"],
-            hover_color="#B94E66",
-            command=self.confirm_delete_task,
+            text="Add Task",
+            command=lambda: self._scroll_to_widget(self.task_table_card),
+        ).grid(row=0, column=3, padx=(0, 8))
+
+        self.table_filters = ctk.CTkFrame(self.detail_panel, fg_color=PALETTE["surface_1"], border_width=1, border_color=PALETTE["border_soft"])
+        self.table_filters.grid(row=3, column=0, sticky="ew", padx=18, pady=(0, 10))
+        self.table_filters.grid_columnconfigure((0, 1, 2), weight=1)
+        self.task_stage_filter = ctk.CTkOptionMenu(
+            self.table_filters,
+            values=["All Pairs"],
+            variable=self.task_stage_filter_var,
+            command=lambda _value: self.render_task_table(),
         )
-        self.delete_task_button.grid(row=0, column=5)
+        self.task_stage_filter.grid(row=0, column=0, sticky="ew", padx=12, pady=12)
+        self.task_status_filter = ctk.CTkOptionMenu(
+            self.table_filters,
+            values=["All Task Statuses"],
+            variable=self.task_status_filter_var,
+            command=lambda _value: self.render_task_table(),
+        )
+        self.task_status_filter.grid(row=0, column=1, sticky="ew", padx=12, pady=12)
+        self.task_search_entry = ctk.CTkEntry(self.table_filters, textvariable=self.task_search_var, placeholder_text="Search task, owner, PIC, next action")
+        self.task_search_entry.grid(row=0, column=2, sticky="ew", padx=12, pady=12)
+        self.task_search_entry.bind("<KeyRelease>", lambda _event: self.render_task_table())
 
-        self.stage_summary = ctk.CTkLabel(self.detail_panel, text="", text_color=PALETTE["ink_700"], justify="left")
-        self.stage_summary.grid(row=3, column=0, sticky="w", padx=18, pady=(0, 10))
-
-        self.task_focus = ctk.CTkFrame(self.detail_panel, fg_color=PALETTE["surface_1"], border_width=1, border_color=PALETTE["border_soft"])
-        self.task_focus.grid(row=4, column=0, sticky="ew", padx=18, pady=(0, 10))
-        self.task_focus.grid_columnconfigure(0, weight=1)
-        self.task_focus_title = ctk.CTkLabel(
-            self.task_focus,
-            text="Select a task",
-            font=ctk.CTkFont(size=15, weight="bold"),
+        self.stage_table_card = ctk.CTkFrame(self.detail_panel, fg_color=PALETTE["surface_1"], border_width=1, border_color=PALETTE["border_soft"])
+        self.stage_table_card.grid(row=4, column=0, sticky="ew", padx=18, pady=(0, 10))
+        self.stage_table_card.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(
+            self.stage_table_card,
+            text="Stage-Status Pairs",
+            font=ctk.CTkFont(size=16, weight="bold"),
             text_color=PALETTE["ink_900"],
-        )
-        self.task_focus_title.grid(row=0, column=0, sticky="w", padx=14, pady=(12, 4))
-        self.task_focus_meta = ctk.CTkLabel(self.task_focus, text="", justify="left", text_color=PALETTE["ink_700"])
-        self.task_focus_meta.grid(row=1, column=0, sticky="w", padx=14, pady=(0, 12))
+        ).grid(row=0, column=0, sticky="w", padx=14, pady=(12, 8))
+        self.stage_table_scroll = ctk.CTkScrollableFrame(self.stage_table_card, fg_color="transparent", height=220)
+        self.stage_table_scroll.grid(row=1, column=0, sticky="ew", padx=8, pady=(0, 8))
 
-        self.stage_sections = ctk.CTkScrollableFrame(self.detail_panel, fg_color=PALETTE["surface_1"])
-        self.stage_sections.grid(row=5, column=0, sticky="nsew", padx=18, pady=(0, 18))
+        self.task_table_card = ctk.CTkFrame(self.detail_panel, fg_color=PALETTE["surface_1"], border_width=1, border_color=PALETTE["border_soft"])
+        self.task_table_card.grid(row=5, column=0, sticky="nsew", padx=18, pady=(0, 18))
+        self.task_table_card.grid_columnconfigure(0, weight=1)
+        self.task_table_card.grid_rowconfigure(1, weight=1)
+        ctk.CTkLabel(
+            self.task_table_card,
+            text="Task Table",
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color=PALETTE["ink_900"],
+        ).grid(row=0, column=0, sticky="w", padx=14, pady=(12, 8))
+        self.task_table_scroll = ctk.CTkScrollableFrame(self.task_table_card, fg_color="transparent")
+        self.task_table_scroll.grid(row=1, column=0, sticky="nsew", padx=8, pady=(0, 8))
 
     def refresh(self):
         opportunities = self.app.opportunity_service.list_opportunities()
+        self.opportunities_cache = opportunities
         if opportunities and self.selected_opportunity_id is None:
             self.selected_opportunity_id = opportunities[0]["id"]
         visible_ids = {opportunity["id"] for opportunity in opportunities}
@@ -492,8 +738,21 @@ class OpportunitiesView(BaseView):
             self.selected_opportunity_id = opportunities[0]["id"] if opportunities else None
         self.render_opportunities()
         if self.selected_opportunity_id:
-            self.load_detail(self.selected_opportunity_id, reselect_stage=True)
+            self.load_detail(self.selected_opportunity_id, reselect_stage=True, refresh_list=False)
         else:
+            self.clear_detail()
+
+    def _schedule_list_render(self, delay_ms: int = 120):
+        if self._list_render_after_id:
+            self.after_cancel(self._list_render_after_id)
+        self._list_render_after_id = self.after(delay_ms, self._flush_list_render)
+
+    def _flush_list_render(self):
+        self._list_render_after_id = None
+        selection_changed = self.render_opportunities()
+        if selection_changed and self.selected_opportunity_id:
+            self.load_detail(self.selected_opportunity_id, reselect_stage=True, refresh_list=False)
+        elif not self.selected_opportunity_id:
             self.clear_detail()
 
     def clear_detail(self):
@@ -503,89 +762,96 @@ class OpportunitiesView(BaseView):
         self.selected_stage_id = None
         self.selected_task_id = None
         self.summary_title.configure(text="Select an opportunity")
-        self.summary_meta.configure(text="")
-        self.stage_summary.configure(text="")
-        self.task_focus_title.configure(text="Select a task")
-        self.task_focus_meta.configure(text="No task selected.")
-        for child in self.stage_sections.winfo_children():
+        for child in self.summary_strip.winfo_children():
             child.destroy()
-        ctk.CTkLabel(self.stage_sections, text="No opportunity selected.", text_color=PALETTE["ink_700"]).pack(anchor="w", padx=8, pady=8)
+        for child in self.stage_table_scroll.winfo_children():
+            child.destroy()
+        for child in self.task_table_scroll.winfo_children():
+            child.destroy()
+        ctk.CTkLabel(self.stage_table_scroll, text="No opportunity selected.", text_color=PALETTE["ink_700"]).pack(anchor="w", padx=8, pady=8)
+        ctk.CTkLabel(self.task_table_scroll, text="No opportunity selected.", text_color=PALETTE["ink_700"]).pack(anchor="w", padx=8, pady=8)
         self._update_action_states()
 
+    def _scroll_to_widget(self, widget):
+        widget.focus_set()
+
     def _visible_opportunities(self) -> list[dict]:
-        opportunities = self.app.opportunity_service.list_opportunities()
         search_term = self.search_var.get().strip().lower()
         if not search_term:
-            return opportunities
+            return self.opportunities_cache
         return [
             opportunity
-            for opportunity in opportunities
+            for opportunity in self.opportunities_cache
             if search_term in (opportunity["title"] or "").lower()
             or search_term in (opportunity.get("department_name") or "").lower()
             or search_term in (opportunity.get("external_pic_name") or "").lower()
         ]
 
-    def render_opportunities(self):
-        for child in self.list_scroll.winfo_children():
-            child.destroy()
+    def render_opportunities(self) -> bool:
         opportunities = self._visible_opportunities()
         if not opportunities:
-            ctk.CTkLabel(self.list_scroll, text="No opportunities found.", text_color=PALETTE["ink_700"]).pack(anchor="w", padx=8, pady=8)
-            return
+            self.selected_opportunity_id = None
+            self.list_virtual.set_items([], self._render_opportunity_card)
+            return False
+        previous_selection = self.selected_opportunity_id
         if self.selected_opportunity_id not in {item["id"] for item in opportunities}:
             self.selected_opportunity_id = opportunities[0]["id"]
-        for opportunity in opportunities:
-            selected = opportunity["id"] == self.selected_opportunity_id
-            card = ctk.CTkFrame(
-                self.list_scroll,
-                fg_color=PALETTE["primary_500"] if selected else PALETTE["surface_0"],
-                border_width=1,
-                border_color=PALETTE["border_soft"],
-                corner_radius=16,
-            )
-            card.pack(fill="x", padx=4, pady=6)
-            title_color = "white" if selected else PALETTE["ink_900"]
-            sub_color = "#EEF0FF" if selected else PALETTE["ink_700"]
-            title_label = ctk.CTkLabel(
-                card,
-                text=truncate_text(opportunity["title"], 42),
-                text_color=title_color,
-                font=ctk.CTkFont(size=15, weight="bold"),
-                justify="left",
-                anchor="w",
-            )
-            title_label.pack(fill="x", padx=14, pady=(12, 4))
-            meta_label = ctk.CTkLabel(
-                card,
-                text=join_meta(
-                    opportunity.get("department_name") or "-",
-                    opportunity.get("pipeline_status") or "-",
-                    f"Open tasks: {opportunity.get('open_task_count') or 0}",
-                ),
-                text_color=sub_color,
-                font=ctk.CTkFont(size=12),
-                justify="left",
-                anchor="w",
-            )
-            meta_label.pack(fill="x", padx=14, pady=(0, 12))
-            full_text = (
-                f"{opportunity['title']}\n"
-                f"Department: {opportunity.get('department_name') or '-'}\n"
-                f"External PIC: {opportunity.get('external_pic_name') or '-'}\n"
-                f"Status: {opportunity.get('pipeline_status') or '-'}"
-            )
-            HoverTip(card, full_text)
-            HoverTip(title_label, full_text)
-            HoverTip(meta_label, full_text)
-            callback = lambda _event, opportunity_id=opportunity["id"]: self.load_detail(opportunity_id)
-            bind_click(card, callback)
-            bind_click(title_label, callback)
-            bind_click(meta_label, callback)
+        self.list_virtual.set_items(opportunities, self._render_opportunity_card)
+        return previous_selection != self.selected_opportunity_id
+
+    def _render_opportunity_card(self, parent, opportunity: dict):
+        selected = opportunity["id"] == self.selected_opportunity_id
+        card = ctk.CTkFrame(
+            parent,
+            height=82,
+            fg_color=PALETTE["primary_500"] if selected else PALETTE["surface_0"],
+            border_width=1,
+            border_color=PALETTE["border_soft"],
+            corner_radius=16,
+        )
+        card.pack(fill="x", padx=4, pady=6)
+        card.pack_propagate(False)
+        title_color = "white" if selected else PALETTE["ink_900"]
+        sub_color = "#EEF0FF" if selected else PALETTE["ink_700"]
+        title_label = ctk.CTkLabel(
+            card,
+            text=truncate_text(opportunity["title"], 42),
+            text_color=title_color,
+            font=ctk.CTkFont(size=15, weight="bold"),
+            justify="left",
+            anchor="w",
+        )
+        title_label.pack(fill="x", padx=14, pady=(12, 4))
+        meta_label = ctk.CTkLabel(
+            card,
+            text=join_meta(
+                opportunity.get("department_name") or "-",
+                opportunity.get("pipeline_status") or "-",
+                f"Open tasks: {opportunity.get('open_task_count') or 0}",
+            ),
+            text_color=sub_color,
+            font=ctk.CTkFont(size=12),
+            justify="left",
+            anchor="w",
+        )
+        meta_label.pack(fill="x", padx=14, pady=(0, 12))
+        full_text = (
+            f"{opportunity['title']}\n"
+            f"Department: {opportunity.get('department_name') or '-'}\n"
+            f"External PIC: {opportunity.get('external_pic_name') or '-'}\n"
+            f"Status: {opportunity.get('pipeline_status') or '-'}"
+        )
+        HoverTip(card, full_text)
+        callback = lambda _event, opportunity_id=opportunity["id"]: self.load_detail(opportunity_id)
+        bind_click(card, callback)
+        bind_click(title_label, callback)
+        bind_click(meta_label, callback)
+        return card
 
     def _stage_display_label(self, stage: dict) -> str:
         return f"{stage.get('stage_name') or stage.get('name') or '-'} | {stage.get('stage_status') or '-'}"
 
-    def load_detail(self, opportunity_id: int, reselect_stage: bool = True):
+    def load_detail(self, opportunity_id: int, reselect_stage: bool = True, refresh_list: bool = True):
         self.selected_opportunity_id = opportunity_id
         detail = self.app.opportunity_service.get_opportunity_detail(opportunity_id)
         opportunity = detail["opportunity"]
@@ -593,185 +859,366 @@ class OpportunitiesView(BaseView):
         self.current_opportunity = opportunity
         self.current_stages = stages
         self.current_tasks = detail["tasks"]
+        self.tasks_by_stage = {}
+        for task in self.current_tasks:
+            self.tasks_by_stage.setdefault(task["phase_id"], []).append(task)
         self.summary_title.configure(text=opportunity["title"])
-        self.summary_meta.configure(
-            text=(
-                f"Department: {opportunity.get('department_name') or '-'}\n"
-                f"External PIC: {opportunity.get('external_pic_name') or '-'}\n"
-                f"Opportunity status: {opportunity.get('pipeline_status') or '-'}\n"
-                f"Detail: {opportunity.get('detail') or '-'}"
-            )
-        )
+        self._render_summary_strip()
         if stages and (not reselect_stage or self.selected_stage_id not in {stage["id"] for stage in stages}):
             self.selected_stage_id = stages[0]["id"]
         elif not stages:
             self.selected_stage_id = None
-        self.stage_summary.configure(text=f"{len(stages)} stage-status pair(s) | {len(self.current_tasks)} task(s)")
-        self._reconcile_selected_task()
-        self._render_task_focus()
-        self.render_tasks()
-        self.render_opportunities()
+        self._render_stage_table()
+        self.render_task_table()
+        if refresh_list:
+            self.render_opportunities()
         self._update_action_states()
+
+    def _render_summary_strip(self):
+        for child in self.summary_strip.winfo_children():
+            child.destroy()
+        if not self.current_opportunity:
+            return
+        facts = [
+            ("Department", self.current_opportunity.get("department_name") or "-"),
+            ("External PIC", self.current_opportunity.get("external_pic_name") or "-"),
+            ("Opportunity Status", self.current_opportunity.get("pipeline_status") or "-"),
+            ("Stage Pairs", str(len(self.current_stages))),
+            ("Tasks", str(len(self.current_tasks))),
+        ]
+        for index, (label, value) in enumerate(facts):
+            card = ctk.CTkFrame(self.summary_strip, fg_color=PALETTE["surface_1"], border_width=1, border_color=PALETTE["border_soft"])
+            card.grid(row=index // 3, column=index % 3, sticky="ew", padx=(0 if index % 3 == 0 else 8, 0), pady=(0, 8))
+            self.summary_strip.grid_columnconfigure(index % 3, weight=1)
+            ctk.CTkLabel(card, text=label, text_color=PALETTE["ink_700"], font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(10, 2))
+            ctk.CTkLabel(card, text=truncate_text(value, 48), text_color=PALETTE["ink_900"], font=ctk.CTkFont(size=13, weight="bold")).pack(
+                anchor="w", padx=12, pady=(0, 10)
+            )
+        detail = ctk.CTkLabel(
+            self.summary_strip,
+            text=f"Detail: {self.current_opportunity.get('detail') or '-'}",
+            text_color=PALETTE["ink_700"],
+            justify="left",
+            wraplength=920,
+        )
+        detail.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(0, 4))
 
     def _tasks_for_stage(self, stage_id: int) -> list[dict]:
-        return [task for task in self.current_tasks if task["phase_id"] == stage_id]
+        return self.tasks_by_stage.get(stage_id, [])
 
-    def _reconcile_selected_task(self):
-        visible_ids = {task["id"] for task in self.current_tasks}
-        if self.selected_task_id not in visible_ids:
-            preferred = self._tasks_for_stage(self.selected_stage_id) if self.selected_stage_id else []
-            if self.selected_stage_id and not preferred:
-                self.selected_task_id = None
-                return
-            pool = preferred or self.current_tasks
-            self.selected_task_id = pool[0]["id"] if pool else None
+    def _pair_options(self) -> list[tuple[str, int]]:
+        return [(self._stage_display_label(stage), stage["id"]) for stage in self.current_stages]
 
-    def _selected_task(self) -> dict | None:
-        return next((task for task in self.current_tasks if task["id"] == self.selected_task_id), None)
-
-    def _render_task_focus(self):
-        task = self._selected_task()
-        if not task:
-            self.task_focus_title.configure(text="Select a task")
-            self.task_focus_meta.configure(text="No task selected in the current stage.")
+    def _render_stage_table(self):
+        for child in self.stage_table_scroll.winfo_children():
+            child.destroy()
+        if not self.current_opportunity:
             return
-        self.task_focus_title.configure(text=task["title"])
-        self.task_focus_meta.configure(
-            text=(
-                f"Stage: {task.get('stage_name') or '-'} | Status: {task.get('stage_status') or '-'}\n"
-                f"Owner: {task.get('owner_name') or '-'} | PIC: {task.get('pic_name') or '-'}\n"
-                f"Status: {task['manual_status']} | Health: {title_case_health(task['health_status'])} | Deadline: {task.get('deadline') or '-'}\n"
-                f"Next: {task.get('next_action') or '-'}\n"
-                f"Latest update: {task.get('latest_update_summary') or '-'}"
+
+        header = ctk.CTkFrame(self.stage_table_scroll, fg_color="transparent")
+        header.pack(fill="x", padx=6, pady=(0, 6))
+        header.grid_columnconfigure((0, 1, 2), weight=1)
+        for idx, label in enumerate(("Stage", "Status", "Description")):
+            ctk.CTkLabel(header, text=label, text_color=PALETTE["ink_700"], font=ctk.CTkFont(size=11, weight="bold")).grid(
+                row=0, column=idx, sticky="w", padx=(0 if idx == 0 else 8, 0)
             )
+
+        create_row = ctk.CTkFrame(self.stage_table_scroll, fg_color=PALETTE["surface_0"], border_width=1, border_color=PALETTE["border_soft"])
+        create_row.pack(fill="x", padx=4, pady=(0, 8))
+        create_row.grid_columnconfigure(2, weight=1)
+        stage_values = self.app.master_data_service.priority_stages(include_inactive=True) or PRIORITY_STAGES
+        status_values = self.app.master_data_service.pipeline_statuses(include_inactive=True) or PIPELINE_STATUSES
+        add_stage = ctk.CTkComboBox(create_row, values=stage_values or [""])
+        add_stage.grid(row=0, column=0, sticky="ew", padx=10, pady=10)
+        add_stage.set(stage_values[0] if stage_values else "")
+        add_status = ctk.CTkOptionMenu(create_row, values=status_values or [""])
+        add_status.grid(row=0, column=1, sticky="ew", padx=(0, 10), pady=10)
+        add_status.set(status_values[0] if status_values else "")
+        add_desc = ctk.CTkEntry(create_row, placeholder_text="Description")
+        add_desc.grid(row=0, column=2, sticky="ew", padx=(0, 10), pady=10)
+        ctk.CTkButton(
+            create_row,
+            text="Add Pair",
+            width=96,
+            command=lambda: self._create_stage_inline(add_stage.get(), add_status.get(), add_desc.get()),
+        ).grid(row=0, column=3, padx=(0, 10), pady=10)
+
+        for stage in self.current_stages:
+            row = ctk.CTkFrame(self.stage_table_scroll, fg_color=PALETTE["surface_0"], border_width=1, border_color=PALETTE["border_soft"])
+            row.pack(fill="x", padx=4, pady=(0, 8))
+            row.grid_columnconfigure(2, weight=1)
+            stage_name = ctk.CTkComboBox(row, values=stage_values or [""])
+            stage_name.grid(row=0, column=0, sticky="ew", padx=10, pady=10)
+            stage_name.set(stage.get("stage_name") or "")
+            stage_status = ctk.CTkOptionMenu(row, values=status_values or [""])
+            stage_status.grid(row=0, column=1, sticky="ew", padx=(0, 10), pady=10)
+            stage_status.set(stage.get("stage_status") or status_values[0])
+            stage_desc = ctk.CTkEntry(row)
+            stage_desc.grid(row=0, column=2, sticky="ew", padx=(0, 10), pady=10)
+            if stage.get("description"):
+                stage_desc.insert(0, stage["description"])
+            ctk.CTkButton(
+                row,
+                text="Save",
+                width=74,
+                command=lambda stage_id=stage["id"], name_widget=stage_name, status_widget=stage_status, desc_widget=stage_desc: self._save_stage_inline(
+                    stage_id, name_widget.get(), status_widget.get(), desc_widget.get()
+                ),
+            ).grid(row=0, column=3, padx=(0, 8), pady=10)
+            ctk.CTkButton(
+                row,
+                text="Delete",
+                width=78,
+                fg_color=PALETTE["danger"],
+                hover_color="#B94E66",
+                command=lambda stage_id=stage["id"]: self._confirm_delete_stage_inline(stage_id),
+            ).grid(row=0, column=4, padx=(0, 10), pady=10)
+
+    def _filtered_task_items(self) -> list[dict]:
+        items = list(self.current_tasks)
+        pair_filter = self.task_stage_filter_var.get()
+        if pair_filter != "All Pairs":
+            items = [item for item in items if item.get("stage_label") == pair_filter]
+        status_filter = self.task_status_filter_var.get()
+        if status_filter != "All Task Statuses":
+            items = [item for item in items if item.get("manual_status") == status_filter]
+        search_term = self.task_search_var.get().strip().lower()
+        if search_term:
+            items = [
+                item
+                for item in items
+                if search_term in (item.get("title") or "").lower()
+                or search_term in (item.get("owner_name") or "").lower()
+                or search_term in (item.get("pic_name") or "").lower()
+                or search_term in (item.get("next_action") or "").lower()
+                or search_term in (item.get("stage_label") or "").lower()
+            ]
+        return items
+
+    def render_task_table(self):
+        for child in self.task_table_scroll.winfo_children():
+            child.destroy()
+        if not self.current_opportunity:
+            return
+
+        pair_labels = [label for label, _stage_id in self._pair_options()]
+        self.task_stage_filter.configure(values=["All Pairs"] + pair_labels if pair_labels else ["All Pairs"])
+        if self.task_stage_filter_var.get() not in ["All Pairs"] + pair_labels:
+            self.task_stage_filter_var.set("All Pairs")
+        task_statuses = self.app.master_data_service.task_statuses(include_inactive=True) or MANUAL_STATUSES
+        self.task_status_filter.configure(values=["All Task Statuses"] + task_statuses)
+        if self.task_status_filter_var.get() not in ["All Task Statuses"] + task_statuses:
+            self.task_status_filter_var.set("All Task Statuses")
+
+        header = ctk.CTkFrame(self.task_table_scroll, fg_color="transparent")
+        header.pack(fill="x", padx=6, pady=(0, 6))
+        header.grid_columnconfigure(1, weight=2)
+        header.grid_columnconfigure(6, weight=2)
+        columns = ["Pair", "Task", "Owner", "PIC", "Manual", "Deadline", "Next Action", "Save", "Delete"]
+        for idx, label in enumerate(columns):
+            ctk.CTkLabel(header, text=label, text_color=PALETTE["ink_700"], font=ctk.CTkFont(size=11, weight="bold")).grid(
+                row=0, column=idx, sticky="w", padx=(0 if idx == 0 else 8, 0)
+            )
+
+        self._render_task_row(self.task_table_scroll, None, is_new=True)
+        for task in self._filtered_task_items():
+            self._render_task_row(self.task_table_scroll, task, is_new=False)
+
+    def _render_task_row(self, parent, task: dict | None, is_new: bool):
+        row = ctk.CTkFrame(parent, fg_color=PALETTE["surface_0"], border_width=1, border_color=PALETTE["border_soft"])
+        row.pack(fill="x", padx=4, pady=(0, 8))
+        row.grid_columnconfigure(1, weight=2)
+        row.grid_columnconfigure(6, weight=2)
+
+        pair_options = self._pair_options()
+        pair_labels = [label for label, _stage_id in pair_options] or [""]
+        pair_map = {label: stage_id for label, stage_id in pair_options}
+        user_values = [user["display_name"] for user in self.app.user_service.list_users()]
+        task_statuses = self.app.master_data_service.task_statuses(include_inactive=True) or MANUAL_STATUSES
+
+        pair_widget = ctk.CTkOptionMenu(row, values=pair_labels)
+        pair_widget.grid(row=0, column=0, sticky="ew", padx=10, pady=10)
+        if task:
+            pair_widget.set(task.get("stage_label") or pair_labels[0])
+        elif pair_labels:
+            pair_widget.set(pair_labels[0])
+
+        title_widget = ctk.CTkEntry(row)
+        title_widget.grid(row=0, column=1, sticky="ew", padx=(0, 8), pady=10)
+        if task:
+            title_widget.insert(0, task.get("title") or "")
+
+        owner_widget = ctk.CTkComboBox(row, values=user_values or [""])
+        owner_widget.grid(row=0, column=2, sticky="ew", padx=(0, 8), pady=10)
+        owner_widget.set((task or {}).get("owner_name") or "")
+
+        pic_widget = ctk.CTkComboBox(row, values=user_values or [""])
+        pic_widget.grid(row=0, column=3, sticky="ew", padx=(0, 8), pady=10)
+        pic_widget.set((task or {}).get("pic_name") or "")
+
+        status_widget = ctk.CTkOptionMenu(row, values=task_statuses)
+        status_widget.grid(row=0, column=4, sticky="ew", padx=(0, 8), pady=10)
+        status_widget.set((task or {}).get("manual_status") or task_statuses[0])
+
+        deadline_widget = DatePickerField(row, self.app, initial_value=(task or {}).get("deadline"))
+        deadline_widget.grid(row=0, column=5, sticky="ew", padx=(0, 8), pady=10)
+
+        next_action_widget = ctk.CTkEntry(row)
+        next_action_widget.grid(row=0, column=6, sticky="ew", padx=(0, 8), pady=10)
+        if task and task.get("next_action"):
+            next_action_widget.insert(0, task["next_action"])
+
+        if is_new:
+            action_command = lambda: self._create_task_inline(
+                pair_map.get(pair_widget.get()),
+                title_widget.get(),
+                owner_widget.get(),
+                pic_widget.get(),
+                status_widget.get(),
+                deadline_widget.get(),
+                next_action_widget.get(),
+            )
+        else:
+            action_command = lambda: self._save_task_inline(
+                task["id"],
+                pair_map.get(pair_widget.get()),
+                title_widget.get(),
+                owner_widget.get(),
+                pic_widget.get(),
+                status_widget.get(),
+                deadline_widget.get(),
+                next_action_widget.get(),
+            )
+        ctk.CTkButton(row, text="Add" if is_new else "Save", width=70, command=action_command).grid(row=0, column=7, padx=(0, 8), pady=10)
+        if is_new:
+            ctk.CTkLabel(row, text="", width=60).grid(row=0, column=8, padx=(0, 10), pady=10)
+        else:
+            ctk.CTkButton(
+                row,
+                text="Delete",
+                width=74,
+                fg_color=PALETTE["danger"],
+                hover_color="#B94E66",
+                command=lambda task_id=task["id"]: self._confirm_delete_task_inline(task_id),
+            ).grid(row=0, column=8, padx=(0, 10), pady=10)
+
+    def _create_stage_inline(self, stage_name: str, stage_status: str, description: str = ""):
+        try:
+            self.app.opportunity_service.create_stage(self.selected_opportunity_id, stage_name, stage_status, description)
+            self.load_detail(self.selected_opportunity_id, reselect_stage=True, refresh_list=False)
+            self.app.refresh_views("dashboard", "board")
+            self.toast("Stage-status pair created.", "success")
+        except ValidationError as exc:
+            self.toast(f"Create stage failed: {exc}", "error")
+
+    def _save_stage_inline(self, stage_id: int, stage_name: str, stage_status: str, description: str = ""):
+        try:
+            self.app.opportunity_service.update_stage(stage_id, stage_name, stage_status, description)
+            self.load_detail(self.selected_opportunity_id, reselect_stage=True, refresh_list=False)
+            self.app.refresh_views("board")
+            self.toast("Stage-status pair updated.", "success")
+        except ValidationError as exc:
+            self.toast(f"Update stage failed: {exc}", "error")
+
+    def _confirm_delete_stage_inline(self, stage_id: int):
+        ConfirmDialog(
+            self.app,
+            title="Delete Stage-Status",
+            message="Archive this stage-status pair and all tasks inside it?",
+            confirm_label="Delete Pair",
+            on_confirm=lambda: self._delete_stage_inline(stage_id),
         )
 
-    def render_tasks(self):
-        for child in self.stage_sections.winfo_children():
-            child.destroy()
-        if not self.current_stages:
-            ctk.CTkLabel(self.stage_sections, text="No stage-status pairs yet.", text_color=PALETTE["ink_700"]).pack(anchor="w", padx=8, pady=8)
-            return
-        for stage in self.current_stages:
-            stage_selected = stage["id"] == self.selected_stage_id
-            section = ctk.CTkFrame(
-                self.stage_sections,
-                fg_color=PALETTE["surface_0"],
-                border_width=2 if stage_selected else 1,
-                border_color=PALETTE["primary_500"] if stage_selected else PALETTE["border_soft"],
-                corner_radius=18,
+    def _delete_stage_inline(self, stage_id: int):
+        try:
+            self.app.opportunity_service.archive_stage(stage_id)
+            self.load_detail(self.selected_opportunity_id, reselect_stage=True, refresh_list=False)
+            self.app.refresh_views("dashboard", "board")
+            self.toast("Stage-status pair deleted.", "success")
+        except ValidationError as exc:
+            self.toast(f"Delete stage failed: {exc}", "error")
+
+    def _create_task_inline(
+        self,
+        phase_id: int | None,
+        title: str,
+        owner_name: str,
+        pic_name: str,
+        manual_status: str,
+        deadline: str,
+        next_action: str,
+    ):
+        try:
+            if not phase_id:
+                raise ValidationError("Select a stage-status pair first.")
+            self.app.task_service.create_task(
+                opportunity_id=self.selected_opportunity_id,
+                phase_id=phase_id,
+                title=title,
+                owner_name=owner_name,
+                pic_name=pic_name,
+                manual_status=manual_status,
+                deadline=deadline or None,
+                next_action=next_action,
             )
-            section.pack(fill="x", padx=4, pady=8)
+            self.load_detail(self.selected_opportunity_id, reselect_stage=True, refresh_list=False)
+            self.app.refresh_views("dashboard", "board")
+            self.toast("Task added.", "success")
+        except ValidationError as exc:
+            self.toast(f"Create task failed: {exc}", "error")
 
-            header = ctk.CTkFrame(section, fg_color=PALETTE["surface_2"] if stage_selected else "transparent", corner_radius=14)
-            header.pack(fill="x", padx=10, pady=(10, 8))
-            header.grid_columnconfigure(0, weight=1)
-            stage_label = ctk.CTkLabel(
-                header,
-                text=self._stage_display_label(stage),
-                font=ctk.CTkFont(size=15, weight="bold"),
-                text_color=PALETTE["ink_900"],
-                anchor="w",
+    def _save_task_inline(
+        self,
+        task_id: int,
+        phase_id: int | None,
+        title: str,
+        owner_name: str,
+        pic_name: str,
+        manual_status: str,
+        deadline: str,
+        next_action: str,
+    ):
+        try:
+            if not phase_id:
+                raise ValidationError("Select a stage-status pair first.")
+            self.app.task_service.update_task(
+                task_id,
+                phase_id=phase_id,
+                title=title,
+                owner_name=owner_name,
+                pic_name=pic_name,
+                manual_status=manual_status,
+                deadline=deadline or None,
+                next_action=next_action,
             )
-            stage_label.grid(row=0, column=0, sticky="w", padx=12, pady=(10, 2))
-            count_label = ctk.CTkLabel(
-                header,
-                text=f"{stage.get('task_count') or 0} task(s)",
-                text_color=PALETTE["ink_700"],
-                anchor="w",
-            )
-            count_label.grid(row=1, column=0, sticky="w", padx=12, pady=(0, 10))
-            add_task_button = ctk.CTkButton(
-                header,
-                text="Add Task",
-                width=92,
-                height=32,
-                command=lambda stage_id=stage["id"]: self.open_new_task(stage_id=stage_id),
-            )
-            add_task_button.grid(row=0, column=1, rowspan=2, padx=10, pady=10)
+            self.load_detail(self.selected_opportunity_id, reselect_stage=True, refresh_list=False)
+            self.app.refresh_views("dashboard", "board")
+            self.toast("Task updated.", "success")
+        except ValidationError as exc:
+            self.toast(f"Update task failed: {exc}", "error")
 
-            select_stage = lambda _event, stage_id=stage["id"]: self.select_stage(stage_id)
-            bind_click(section, select_stage)
-            bind_click(header, select_stage)
-            bind_click(stage_label, select_stage)
-            bind_click(count_label, select_stage)
+    def _confirm_delete_task_inline(self, task_id: int):
+        ConfirmDialog(
+            self.app,
+            title="Delete Task",
+            message="Archive this task?",
+            confirm_label="Delete Task",
+            on_confirm=lambda: self._delete_task_inline(task_id),
+        )
 
-            tasks = self._tasks_for_stage(stage["id"])
-            if not tasks:
-                ctk.CTkLabel(section, text="No tasks in this stage-status yet.", text_color=PALETTE["ink_700"]).pack(anchor="w", padx=14, pady=(0, 12))
-                continue
-
-            for task in tasks:
-                selected = task["id"] == self.selected_task_id
-                card = ctk.CTkFrame(
-                    section,
-                    fg_color=PALETTE["primary_500"] if selected else PALETTE["surface_1"],
-                    border_width=1,
-                    border_color=PALETTE["border_soft"],
-                    corner_radius=14,
-                )
-                card.pack(fill="x", padx=12, pady=(0, 8))
-                title_color = "white" if selected else PALETTE["ink_900"]
-                meta_color = "#EEF0FF" if selected else PALETTE["ink_700"]
-                title_label = ctk.CTkLabel(
-                    card,
-                    text=truncate_text(task["title"], 70),
-                    font=ctk.CTkFont(size=14, weight="bold"),
-                    text_color=title_color,
-                    justify="left",
-                    anchor="w",
-                )
-                title_label.pack(fill="x", padx=14, pady=(12, 4))
-                meta_text = (
-                    f"Owner: {task.get('owner_name') or '-'} | PIC: {task.get('pic_name') or '-'}\n"
-                    f"Status: {task['manual_status']} | Health: {title_case_health(task['health_status'])} | Deadline: {task.get('deadline') or '-'}\n"
-                    f"Next: {task.get('next_action') or '-'}"
-                )
-                meta_label = ctk.CTkLabel(card, text=meta_text, justify="left", text_color=meta_color, font=ctk.CTkFont(size=12), anchor="w")
-                meta_label.pack(fill="x", padx=14, pady=(0, 12))
-                full_text = (
-                    f"{task['title']}\n"
-                    f"Stage: {task.get('stage_name') or '-'} | Stage status: {task.get('stage_status') or '-'}\n"
-                    f"Owner: {task.get('owner_name') or '-'} | PIC: {task.get('pic_name') or '-'}\n"
-                    f"Status: {task['manual_status']} | Health: {title_case_health(task['health_status'])}\n"
-                    f"Deadline: {task.get('deadline') or '-'}\n"
-                    f"Next: {task.get('next_action') or '-'}\n"
-                    f"Latest update: {task.get('latest_update_summary') or '-'}"
-                )
-                HoverTip(card, full_text)
-                HoverTip(title_label, full_text)
-                HoverTip(meta_label, full_text)
-                callback = lambda _event, task_id=task["id"], stage_id=stage["id"]: self.select_task(task_id, stage_id)
-                bind_click(card, callback)
-                bind_click(title_label, callback)
-                bind_click(meta_label, callback)
-
-    def select_stage(self, stage_id: int):
-        self.selected_stage_id = stage_id
-        self.selected_task_id = None
-        self._reconcile_selected_task()
-        self._render_task_focus()
-        self.render_tasks()
-        self._update_action_states()
-
-    def select_task(self, task_id: int, stage_id: int | None = None):
-        if stage_id is not None:
-            self.selected_stage_id = stage_id
-        self.selected_task_id = task_id
-        self._render_task_focus()
-        self.render_tasks()
-        self._update_action_states()
+    def _delete_task_inline(self, task_id: int):
+        try:
+            self.app.task_service.archive_task(task_id)
+            self.load_detail(self.selected_opportunity_id, reselect_stage=True, refresh_list=False)
+            self.app.refresh_views("dashboard", "board")
+            self.toast("Task deleted.", "success")
+        except ValidationError as exc:
+            self.toast(f"Delete task failed: {exc}", "error")
 
     def _update_action_states(self):
-        task_state = "normal" if self.selected_task_id else "disabled"
         opp_state = "normal" if self.selected_opportunity_id else "disabled"
-        stage_state = "normal" if self.selected_stage_id else "disabled"
         self.edit_opp_button.configure(state=opp_state)
         self.delete_opp_button.configure(state=opp_state)
-        self.edit_stage_button.configure(state=stage_state)
-        self.delete_stage_button.configure(state=stage_state)
-        self.edit_task_button.configure(state=task_state)
-        self.delete_task_button.configure(state=task_state)
 
     def import_excel(self):
         path = filedialog.askopenfilename(
@@ -1002,6 +1449,9 @@ class OpportunitiesView(BaseView):
 class BoardView(BaseView):
     def __init__(self, master, app: TaskMNGApp):
         super().__init__(master, app)
+        self._refresh_after_id: str | None = None
+        self.page_size = 5
+        self.visible_counts: dict[str, int] = {}
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(2, weight=1)
 
@@ -1019,16 +1469,118 @@ class BoardView(BaseView):
         filters = ctk.CTkFrame(self, fg_color=PALETTE["surface_0"], border_width=1, border_color=PALETTE["border_soft"])
         filters.grid(row=1, column=0, sticky="ew", padx=24, pady=(0, 12))
         filters.grid_columnconfigure((0, 1, 2), weight=1)
-        self.status_filter = ctk.CTkOptionMenu(filters, values=["All Statuses"], variable=self.status_filter_var, command=lambda _v: self.refresh())
+        self.status_filter = ctk.CTkOptionMenu(
+            filters,
+            values=["All Statuses"],
+            variable=self.status_filter_var,
+            command=self._set_status_filter,
+        )
         self.status_filter.grid(row=0, column=0, sticky="ew", padx=12, pady=12)
-        self.pic_filter = ctk.CTkOptionMenu(filters, values=["All PICs"], variable=self.pic_filter_var, command=lambda _v: self.refresh())
+        self.pic_filter = ctk.CTkOptionMenu(
+            filters,
+            values=["All PICs"],
+            variable=self.pic_filter_var,
+            command=self._set_pic_filter,
+        )
         self.pic_filter.grid(row=0, column=1, sticky="ew", padx=12, pady=12)
         self.search_entry = ctk.CTkEntry(filters, textvariable=self.search_var, placeholder_text="Search opportunity")
         self.search_entry.grid(row=0, column=2, sticky="ew", padx=12, pady=12)
-        self.search_entry.bind("<KeyRelease>", lambda _event: self.refresh())
+        self.search_entry.bind("<KeyRelease>", lambda _event: self._schedule_refresh(reset_pages=True))
 
         self.board = ctk.CTkFrame(self, fg_color="transparent")
         self.board.grid(row=2, column=0, padx=24, pady=(0, 24), sticky="nsew")
+
+    def _schedule_refresh(self, delay_ms: int = 120, reset_pages: bool = False):
+        if reset_pages:
+            self.visible_counts = {}
+        if self._refresh_after_id:
+            self.after_cancel(self._refresh_after_id)
+        self._refresh_after_id = self.after(delay_ms, self._run_scheduled_refresh)
+
+    def _run_scheduled_refresh(self):
+        self._refresh_after_id = None
+        self.refresh()
+
+    def _set_status_filter(self, _value: str):
+        self._schedule_refresh(delay_ms=10, reset_pages=True)
+
+    def _set_pic_filter(self, _value: str):
+        self._schedule_refresh(delay_ms=10, reset_pages=True)
+
+    def _create_task_card(self, parent, task: dict, statuses: list[str]):
+        card = ctk.CTkFrame(parent, fg_color=PALETTE["surface_1"], border_width=1, border_color=PALETTE["border_soft"])
+        card.pack(fill="x", padx=2, pady=6)
+        title_label = ctk.CTkLabel(
+            card,
+            text=truncate_text(task["title"], 28),
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color=PALETTE["ink_900"],
+            justify="left",
+            anchor="w",
+        )
+        title_label.pack(fill="x", padx=10, pady=(10, 3))
+        opp_label = ctk.CTkLabel(
+            card,
+            text=truncate_text(task["opportunity_title"], 30),
+            justify="left",
+            anchor="w",
+            text_color=PALETTE["ink_900"],
+            font=ctk.CTkFont(size=11),
+        )
+        opp_label.pack(fill="x", padx=10)
+        people_label = ctk.CTkLabel(
+            card,
+            text=truncate_text(
+                f"Stage: {task.get('stage_name') or '-'} | PIC: {task.get('pic_name') or '-'}",
+                34,
+            ),
+            justify="left",
+            anchor="w",
+            text_color=PALETTE["ink_700"],
+            font=ctk.CTkFont(size=10),
+        )
+        people_label.pack(fill="x", padx=10, pady=(2, 0))
+        status_label = ctk.CTkLabel(
+            card,
+            text=truncate_text(f"{title_case_health(task['health_status'])} | {task.get('deadline') or '-'}", 30),
+            justify="left",
+            anchor="w",
+            text_color=PALETTE["ink_700"],
+            font=ctk.CTkFont(size=10),
+        )
+        status_label.pack(fill="x", padx=10, pady=(2, 8))
+        full_text = (
+            f"{task['title']}\n"
+            f"Opportunity: {task['opportunity_title']}\n"
+            f"Stage: {task.get('stage_name') or '-'} | Stage status: {task.get('stage_status') or '-'}\n"
+            f"PIC: {task.get('pic_name') or '-'} | Owner: {task.get('owner_name') or '-'}\n"
+            f"Status: {task['manual_status']} | Health: {title_case_health(task['health_status'])}\n"
+            f"Deadline: {task.get('deadline') or '-'}\n"
+            f"Next: {task.get('next_action') or '-'}"
+        )
+        HoverTip(card, full_text)
+        status_button = ctk.CTkButton(
+            card,
+            text=task["manual_status"],
+            height=30,
+            corner_radius=12,
+            fg_color="#3D8AC8",
+            hover_color="#2F6D9E",
+            anchor="w",
+            command=lambda button_ref=None, task_id=task["id"]: None,
+        )
+        status_button.configure(command=lambda task_id=task["id"], button=status_button: self._open_status_menu(button, task_id, statuses))
+        status_button.pack(fill="x", padx=10, pady=(0, 10))
+        return card
+
+    def _open_status_menu(self, anchor_widget, task_id: int, statuses: list[str]):
+        menu = tk.Menu(self, tearoff=0, bg="white", fg=PALETTE["ink_900"], activebackground=PALETTE["surface_2"])
+        for status in statuses:
+            menu.add_command(label=status, command=lambda value=status: self.change_status(task_id, value))
+        try:
+            menu.tk_popup(anchor_widget.winfo_rootx(), anchor_widget.winfo_rooty() + anchor_widget.winfo_height() + 2)
+        finally:
+            menu.grab_release()
 
     def _board_statuses(self, tasks: list[dict]) -> list[str]:
         active = self.app.master_data_service.task_statuses() or MANUAL_STATUSES
@@ -1040,118 +1592,83 @@ class BoardView(BaseView):
         return ordered
 
     def refresh(self):
+        if self._refresh_after_id:
+            self.after_cancel(self._refresh_after_id)
+            self._refresh_after_id = None
         for child in self.board.winfo_children():
             child.destroy()
-        tasks = self.app.task_service.list_tasks()
-        statuses = self._board_statuses(tasks)
-        self.status_filter.configure(values=["All Statuses"] + statuses)
-        if self.status_filter_var.get() not in ["All Statuses"] + statuses:
+        status_value = self.status_filter_var.get()
+        pic_value = self.pic_filter_var.get()
+        status_filter = None if status_value == "All Statuses" else status_value
+        pic_filter = None if pic_value == "All PICs" else pic_value
+        search_term = self.search_var.get().strip()
+
+        available_statuses = self.app.master_data_service.task_statuses() or MANUAL_STATUSES
+        self.status_filter.configure(values=["All Statuses"] + available_statuses)
+        if self.status_filter_var.get() not in ["All Statuses"] + available_statuses:
             self.status_filter_var.set("All Statuses")
 
-        pic_values = sorted({task.get("pic_name") for task in tasks if task.get("pic_name")})
+        pic_values = self.app.task_service.list_task_pics()
         self.pic_filter.configure(values=["All PICs"] + pic_values)
         if self.pic_filter_var.get() not in ["All PICs"] + pic_values:
             self.pic_filter_var.set("All PICs")
 
+        query_statuses = [status_filter] if status_filter else available_statuses
+        limit_map = {status: self.visible_counts.get(status, self.page_size) for status in query_statuses}
+        snapshot = self.app.task_service.board_snapshot(
+            status_filter=status_filter,
+            pic_filter=pic_filter,
+            search_term=search_term,
+            limits_by_status=limit_map,
+        )
+        statuses = snapshot["statuses"]
+        counts_by_status = snapshot["counts_by_status"]
+        items_by_status = snapshot["items_by_status"]
+
         for idx in range(max(1, len(statuses))):
             self.board.grid_columnconfigure(idx, weight=1)
-
-        columns = {status: [] for status in statuses}
-        filtered_tasks = self._apply_filters(tasks)
-        for task in filtered_tasks:
-            columns.setdefault(task["manual_status"], []).append(task)
-
         for idx, status in enumerate(statuses):
             col = ctk.CTkFrame(self.board, fg_color=PALETTE["surface_0"], border_width=1, border_color=PALETTE["border_soft"])
             col.grid(row=0, column=idx, padx=6, sticky="nsew")
+            col.grid_rowconfigure(2, weight=1)
+            col.grid_columnconfigure(0, weight=1)
             ctk.CTkLabel(col, text=status, font=ctk.CTkFont(size=15, weight="bold"), text_color=PALETTE["ink_900"]).pack(
                 anchor="w", padx=12, pady=(12, 6)
             )
-            ctk.CTkLabel(col, text=f"{len(columns.get(status, []))} task(s)", text_color=PALETTE["ink_700"], font=ctk.CTkFont(size=11)).pack(
+            loaded_count = len(items_by_status.get(status, []))
+            total_count = counts_by_status.get(status, 0)
+            ctk.CTkLabel(
+                col,
+                text=f"Showing {loaded_count}/{total_count} task(s)",
+                text_color=PALETTE["ink_700"],
+                font=ctk.CTkFont(size=11),
+            ).pack(
                 anchor="w", padx=12, pady=(0, 8)
             )
             scroll = ctk.CTkScrollableFrame(col, fg_color="transparent", height=680)
             scroll.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-            if not columns.get(status):
+            items = items_by_status.get(status, [])
+            if not items:
                 ctk.CTkLabel(scroll, text="No tasks", text_color=PALETTE["ink_700"], font=ctk.CTkFont(size=11)).pack(anchor="w", padx=6, pady=6)
-            for task in columns.get(status, []):
-                card = ctk.CTkFrame(scroll, fg_color=PALETTE["surface_1"], border_width=1, border_color=PALETTE["border_soft"])
-                card.pack(fill="x", padx=2, pady=6)
-                title_label = ctk.CTkLabel(
-                    card,
-                    text=truncate_text(task["title"], 28),
-                    font=ctk.CTkFont(size=12, weight="bold"),
-                    text_color=PALETTE["ink_900"],
-                    justify="left",
-                    anchor="w",
-                )
-                title_label.pack(fill="x", padx=10, pady=(10, 3))
-                opp_label = ctk.CTkLabel(
-                    card,
-                    text=truncate_text(task["opportunity_title"], 30),
-                    justify="left",
-                    anchor="w",
-                    text_color=PALETTE["ink_900"],
-                    font=ctk.CTkFont(size=11),
-                )
-                opp_label.pack(fill="x", padx=10)
-                people_label = ctk.CTkLabel(
-                    card,
-                    text=truncate_text(
-                        f"Stage: {task.get('stage_name') or '-'} | PIC: {task.get('pic_name') or '-'}",
-                        34,
-                    ),
-                    justify="left",
-                    anchor="w",
-                    text_color=PALETTE["ink_700"],
-                    font=ctk.CTkFont(size=10),
-                )
-                people_label.pack(fill="x", padx=10, pady=(2, 0))
-                status_label = ctk.CTkLabel(
-                    card,
-                    text=truncate_text(f"{title_case_health(task['health_status'])} | {task.get('deadline') or '-'}", 30),
-                    justify="left",
-                    anchor="w",
-                    text_color=PALETTE["ink_700"],
-                    font=ctk.CTkFont(size=10),
-                )
-                status_label.pack(fill="x", padx=10, pady=(2, 8))
-                full_text = (
-                    f"{task['title']}\n"
-                    f"Opportunity: {task['opportunity_title']}\n"
-                    f"Stage: {task.get('stage_name') or '-'} | Stage status: {task.get('stage_status') or '-'}\n"
-                    f"PIC: {task.get('pic_name') or '-'} | Owner: {task.get('owner_name') or '-'}\n"
-                    f"Status: {task['manual_status']} | Health: {title_case_health(task['health_status'])}\n"
-                    f"Deadline: {task.get('deadline') or '-'}\n"
-                    f"Next: {task.get('next_action') or '-'}"
-                )
-                HoverTip(card, full_text)
-                HoverTip(title_label, full_text)
-                HoverTip(opp_label, full_text)
-                HoverTip(people_label, full_text)
-                HoverTip(status_label, full_text)
-                status_selector = ctk.CTkOptionMenu(
-                    card,
-                    values=statuses,
-                    height=30,
-                    command=lambda value, task_id=task["id"]: self.change_status(task_id, value),
-                )
-                status_selector.set(task["manual_status"])
-                status_selector.pack(fill="x", padx=10, pady=(0, 10))
+            else:
+                for task in items:
+                    self._create_task_card(scroll, task, statuses)
 
-    def _apply_filters(self, tasks: list[dict]) -> list[dict]:
-        status_filter = self.status_filter_var.get()
-        pic_filter = self.pic_filter_var.get()
-        search_term = self.search_var.get().strip().lower()
+            if total_count > loaded_count:
+                ctk.CTkButton(
+                    col,
+                    text=f"Load more ({total_count - loaded_count} left)",
+                    height=34,
+                    corner_radius=12,
+                    fg_color=PALETTE["surface_2"],
+                    text_color=PALETTE["ink_900"],
+                    hover_color=PALETTE["border_soft"],
+                    command=lambda current_status=status: self._load_more(current_status),
+                ).pack(fill="x", padx=12, pady=(0, 12))
 
-        filtered = tasks
-        if status_filter != "All Statuses":
-            filtered = [task for task in filtered if task["manual_status"] == status_filter]
-        if pic_filter != "All PICs":
-            filtered = [task for task in filtered if (task.get("pic_name") or "") == pic_filter]
-        if search_term:
-            filtered = [task for task in filtered if search_term in (task.get("opportunity_title") or "").lower()]
-        return filtered
+    def _load_more(self, status: str):
+        self.visible_counts[status] = self.visible_counts.get(status, self.page_size) + self.page_size
+        self.refresh()
 
     def change_status(self, task_id: int, value: str):
         try:
@@ -1423,6 +1940,7 @@ class ItemListPanel(ctk.CTkFrame):
 class BaseModalDialog(ctk.CTkToplevel):
     def __init__(self, app: TaskMNGApp, title: str, geometry: str, min_size: tuple[int, int]):
         super().__init__(app)
+        self.app = app
         app.apply_window_icon(self)
         self.title(title)
         self.geometry(geometry)
@@ -1443,26 +1961,30 @@ class BaseModalDialog(ctk.CTkToplevel):
 
 class OpportunityDialog(BaseModalDialog):
     def __init__(self, app: TaskMNGApp, on_submit, initial_data: dict | None = None, dialog_title: str = "New Opportunity"):
-        super().__init__(app, title=dialog_title, geometry="560x720", min_size=(520, 620))
+        super().__init__(app, title=dialog_title, geometry="560x640", min_size=(520, 560))
         self.on_submit = on_submit
         self.initial_data = initial_data or {}
         self.inputs: dict[str, object] = {}
 
         pipeline_values = app.master_data_service.pipeline_statuses() or PIPELINE_STATUSES
         current_pipeline = self.initial_data.get("pipeline_status")
-        if current_pipeline and current_pipeline not in pipeline_values:
-            pipeline_values = pipeline_values + [current_pipeline]
         stage_values = app.master_data_service.priority_stages() or PRIORITY_STAGES
         current_stage = self.initial_data.get("priority_stage")
-        if current_stage and current_stage not in stage_values:
-            stage_values = stage_values + [current_stage]
+        self.default_pipeline_status = current_pipeline or pipeline_values[0]
+        self.default_priority_stage = current_stage or stage_values[0]
 
         self._add_entry("title", "Title", self.initial_data.get("title"))
         self._add_entry("department_name", "Department", self.initial_data.get("department_name"))
         self._add_entry("external_pic_name", "External PIC", self.initial_data.get("external_pic_name"))
-        self._add_option("pipeline_status", "Pipeline Status", pipeline_values, current_pipeline or pipeline_values[0])
-        self._add_option("priority_stage", "Initial Stage", stage_values, current_stage or stage_values[0])
         self._add_textbox("detail", "Detail", height=160, initial_value=self.initial_data.get("detail"))
+
+        ctk.CTkLabel(
+            self.body,
+            text="Stage-status pairs are managed in the opportunity detail workspace.",
+            text_color=PALETTE["ink_700"],
+            wraplength=460,
+            justify="left",
+        ).pack(anchor="w", padx=6, pady=(18, 6))
 
         ctk.CTkButton(
             self.footer,
@@ -1501,8 +2023,8 @@ class OpportunityDialog(BaseModalDialog):
             "title": self.inputs["title"].get(),
             "department_name": self.inputs["department_name"].get(),
             "external_pic_name": self.inputs["external_pic_name"].get(),
-            "pipeline_status": self.inputs["pipeline_status"].get(),
-            "priority_stage": self.inputs["priority_stage"].get(),
+            "pipeline_status": self.default_pipeline_status,
+            "priority_stage": self.default_priority_stage,
             "detail": self.inputs["detail"].get("1.0", tk.END).strip(),
         }
         try:
@@ -1573,6 +2095,124 @@ class ConfirmDialog(ctk.CTkToplevel):
             self.destroy()
         except ValidationError:
             pass
+
+
+class CalendarDialog(ctk.CTkToplevel):
+    def __init__(self, app: TaskMNGApp, title: str, initial_value: str | None, on_submit):
+        super().__init__(app)
+        app.apply_window_icon(self)
+        self.on_submit = on_submit
+        self.title(title)
+        self.geometry("320x360")
+        self.resizable(False, False)
+        self.configure(fg_color=PALETTE["surface_0"])
+        self.grab_set()
+        self.transient(app)
+        self.lift()
+
+        selected_date = None
+        if initial_value:
+            try:
+                selected_date = datetime.fromisoformat(initial_value).date()
+            except ValueError:
+                selected_date = None
+
+        ctk.CTkLabel(
+            self,
+            text="Select date",
+            font=ctk.CTkFont(size=18, weight="bold"),
+            text_color=PALETTE["ink_900"],
+        ).pack(anchor="w", padx=20, pady=(20, 10))
+
+        self.calendar = Calendar(
+            self,
+            selectmode="day",
+            date_pattern="yyyy-mm-dd",
+            background=PALETTE["primary_700"],
+            foreground="white",
+            headersbackground=PALETTE["primary_500"],
+            headersforeground="white",
+            selectbackground=PALETTE["primary_500"],
+            normalbackground="white",
+            normalforeground=PALETTE["ink_900"],
+            weekendbackground="white",
+            weekendforeground=PALETTE["ink_900"],
+            bordercolor=PALETTE["border_soft"],
+        )
+        self.calendar.pack(fill="both", expand=True, padx=20, pady=(0, 12))
+        if selected_date:
+            self.calendar.selection_set(selected_date)
+
+        actions = ctk.CTkFrame(self, fg_color="transparent")
+        actions.pack(fill="x", padx=20, pady=(0, 20))
+        ctk.CTkButton(
+            actions,
+            text="Cancel",
+            fg_color=PALETTE["surface_2"],
+            text_color=PALETTE["ink_900"],
+            command=self.destroy,
+        ).pack(side="left", expand=True, fill="x", padx=(0, 6))
+        ctk.CTkButton(
+            actions,
+            text="Select",
+            fg_color=PALETTE["primary_500"],
+            hover_color=PALETTE["primary_700"],
+            command=self.submit,
+        ).pack(side="left", expand=True, fill="x", padx=(6, 0))
+
+    def submit(self):
+        self.on_submit(self.calendar.get_date())
+        self.destroy()
+
+
+class DatePickerField(ctk.CTkFrame):
+    def __init__(self, master, app: TaskMNGApp, initial_value: str | None = None, placeholder: str = "YYYY-MM-DD"):
+        super().__init__(master, fg_color="transparent")
+        self.app = app
+        self.value_var = tk.StringVar(value=initial_value or "")
+        self.grid_columnconfigure(0, weight=1)
+
+        self.entry = ctk.CTkEntry(self, textvariable=self.value_var, height=38, placeholder_text=placeholder)
+        self.entry.grid(row=0, column=0, sticky="ew")
+        self.entry.configure(state="readonly")
+
+        self.pick_button = ctk.CTkButton(
+            self,
+            text="Calendar",
+            width=86,
+            height=38,
+            fg_color=PALETTE["surface_2"],
+            text_color=PALETTE["ink_900"],
+            hover_color=PALETTE["border_soft"],
+            command=self.open_picker,
+        )
+        self.pick_button.grid(row=0, column=1, padx=(8, 0))
+
+        self.clear_button = ctk.CTkButton(
+            self,
+            text="Clear",
+            width=62,
+            height=38,
+            fg_color=PALETTE["surface_2"],
+            text_color=PALETTE["ink_900"],
+            hover_color=PALETTE["border_soft"],
+            command=self.clear,
+        )
+        self.clear_button.grid(row=0, column=2, padx=(8, 0))
+
+    def open_picker(self):
+        CalendarDialog(self.app, title="Select Deadline", initial_value=self.get() or None, on_submit=self.set)
+
+    def get(self) -> str:
+        return self.value_var.get().strip()
+
+    def set(self, value: str):
+        self.entry.configure(state="normal")
+        self.value_var.set(value)
+        self.entry.configure(state="readonly")
+
+    def clear(self):
+        self.set("")
 
 
 class StageDialog(BaseModalDialog):
@@ -1675,7 +2315,7 @@ class TaskDialog(BaseModalDialog):
         self._add_combo("owner_name", "Owner", user_values, self.initial_data.get("owner_name"))
         self._add_combo("pic_name", "PIC", user_values, self.initial_data.get("pic_name"))
         self._add_option("manual_status", "Manual status", status_values, current_status or status_values[0])
-        self._add_entry("deadline", "Deadline (YYYY-MM-DD)", self.initial_data.get("deadline"))
+        self._add_date_field("deadline", "Deadline", self.initial_data.get("deadline"))
         self._add_entry("next_action", "Next action", self.initial_data.get("next_action"))
         self._add_textbox("latest_update_summary", "Latest update summary", height=180, initial_value=self.initial_data.get("latest_update_summary"))
 
@@ -1695,6 +2335,12 @@ class TaskDialog(BaseModalDialog):
         if initial_value:
             entry.insert(0, initial_value)
         self.inputs[key] = entry
+
+    def _add_date_field(self, key: str, label: str, initial_value: str | None = None):
+        ctk.CTkLabel(self.body, text=label, text_color=PALETTE["ink_700"]).pack(anchor="w", padx=6, pady=(16, 6))
+        field = DatePickerField(self.body, self.app, initial_value=initial_value)
+        field.pack(fill="x", padx=6)
+        self.inputs[key] = field
 
     def _add_combo(self, key: str, label: str, values: list[str], initial_value: str | None = None):
         ctk.CTkLabel(self.body, text=label, text_color=PALETTE["ink_700"]).pack(anchor="w", padx=6, pady=(16, 6))

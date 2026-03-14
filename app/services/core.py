@@ -67,6 +67,17 @@ def _parse_deadline(raw: Any) -> str | None:
     return text
 
 
+def _normalize_task_dates(start_date: Any, end_date: Any, deadline: Any = None) -> tuple[str | None, str | None, str | None]:
+    parsed_start = _parse_deadline(start_date)
+    parsed_end = _parse_deadline(end_date if end_date not in (None, "") else deadline)
+    parsed_deadline = _parse_deadline(deadline if deadline not in (None, "") else parsed_end)
+    return parsed_start, parsed_end, parsed_deadline
+
+
+def _resolve_due_date(task: dict[str, Any]) -> str | None:
+    return task.get("end_date") or task.get("deadline")
+
+
 def compute_health_status(manual_status: str, deadline: str | None, due_soon_days: int = DEFAULT_DUE_SOON_DAYS) -> str:
     if manual_status == "Completed":
         return "Completed"
@@ -471,6 +482,29 @@ class OpportunityService:
     def create_phase(self, opportunity_id: int, name: str, description: str = "") -> int:
         return self.create_stage(opportunity_id, name, PIPELINE_STATUSES[0], description)
 
+    def ensure_stage(self, opportunity_id: int, stage_name: str, stage_status: str, description: str = "") -> int:
+        stage_name = _clean(stage_name)
+        stage_status = _clean(stage_status)
+        valid_stage_statuses = self.master_data.pipeline_statuses(include_inactive=True) or PIPELINE_STATUSES
+        if not stage_name:
+            raise ValidationError("Stage name is required.")
+        if not stage_status:
+            raise ValidationError("Stage status is required.")
+        if stage_status not in valid_stage_statuses:
+            raise ValidationError("Stage status is invalid.")
+        with self.db.connection() as conn:
+            existing = conn.execute(
+                """
+                SELECT id
+                FROM phases
+                WHERE opportunity_id = ? AND name = ? AND COALESCE(phase_status, '') = COALESCE(?, '') AND archived_at IS NULL
+                """,
+                (opportunity_id, stage_name, stage_status or None),
+            ).fetchone()
+            if existing:
+                return int(existing["id"])
+        return self.create_stage(opportunity_id, stage_name, stage_status, description)
+
     def update_stage(self, stage_id: int, stage_name: str, stage_status: str, description: str = "") -> None:
         stage_name = _clean(stage_name)
         stage_status = _clean(stage_status)
@@ -573,14 +607,14 @@ class OpportunityService:
                 LEFT JOIN users owner ON owner.id = t.owner_user_id
                 LEFT JOIN users pic ON pic.id = t.pic_user_id
                 WHERE t.opportunity_id = ? AND t.archived_at IS NULL
-                ORDER BY t.deadline IS NULL, t.deadline, t.sort_order, t.id
+                ORDER BY COALESCE(t.end_date, t.deadline) IS NULL, COALESCE(t.end_date, t.deadline), t.sort_order, t.id
                 """,
                 (opportunity_id,),
             ).fetchall()
         task_items = []
         for task in tasks:
             item = dict(task)
-            item["health_status"] = compute_health_status(item["manual_status"], item["deadline"])
+            item["health_status"] = compute_health_status(item["manual_status"], _resolve_due_date(item))
             item["stage_label"] = f"{item.get('stage_name') or '-'} | {item.get('stage_status') or '-'}"
             task_items.append(item)
         stage_items = []
@@ -604,6 +638,12 @@ class TaskService:
         self.users = UserService(db)
         self.master_data = MasterDataService(db)
 
+    def _serialize_task_row(self, row) -> dict[str, Any]:
+        item = dict(row)
+        item["health_status"] = compute_health_status(item["manual_status"], _resolve_due_date(item))
+        item["stage_label"] = f"{item.get('stage_name') or '-'} | {item.get('stage_status') or '-'}"
+        return item
+
     def create_task(
         self,
         opportunity_id: int,
@@ -612,6 +652,8 @@ class TaskService:
         owner_name: str = "",
         pic_name: str = "",
         manual_status: str = "Not Started",
+        start_date: str | None = None,
+        end_date: str | None = None,
         deadline: str | None = None,
         next_action: str = "",
         description: str = "",
@@ -630,6 +672,7 @@ class TaskService:
             raise ValidationError("Task priority is invalid.")
 
         with self.db.connection() as conn:
+            parsed_start, parsed_end, parsed_deadline = _normalize_task_dates(start_date, end_date, deadline)
             owner_id = self.users.ensure_user(owner_name, conn=conn)
             pic_id = self.users.ensure_user(pic_name, conn=conn)
             row = conn.execute(
@@ -641,9 +684,9 @@ class TaskService:
                 """
                 INSERT INTO tasks (
                     opportunity_id, phase_id, title, description, owner_user_id, pic_user_id,
-                    manual_status, priority, deadline, completed_at, next_action,
+                    manual_status, priority, start_date, end_date, deadline, completed_at, next_action,
                     latest_update_summary, sort_order
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     opportunity_id,
@@ -654,7 +697,9 @@ class TaskService:
                     pic_id,
                     manual_status,
                     priority,
-                    _parse_deadline(deadline),
+                    parsed_start,
+                    parsed_end,
+                    parsed_deadline,
                     completed_at,
                     _clean(next_action) or None,
                     _clean(latest_update_summary) or None,
@@ -693,7 +738,7 @@ class TaskService:
         if not row:
             raise ValidationError("Task not found.")
         task = dict(row)
-        task["health_status"] = compute_health_status(task["manual_status"], task["deadline"])
+        task["health_status"] = compute_health_status(task["manual_status"], _resolve_due_date(task))
         task["stage_label"] = f"{task.get('stage_name') or '-'} | {task.get('stage_status') or '-'}"
         return task
 
@@ -705,6 +750,8 @@ class TaskService:
         owner_name: str = "",
         pic_name: str = "",
         manual_status: str = "Not Started",
+        start_date: str | None = None,
+        end_date: str | None = None,
         deadline: str | None = None,
         next_action: str = "",
         description: str = "",
@@ -735,6 +782,7 @@ class TaskService:
             ).fetchone()
             if not phase or phase["opportunity_id"] != existing["opportunity_id"]:
                 raise ValidationError("Selected phase is invalid.")
+            parsed_start, parsed_end, parsed_deadline = _normalize_task_dates(start_date, end_date, deadline)
             owner_id = self.users.ensure_user(owner_name, conn=conn)
             pic_id = self.users.ensure_user(pic_name, conn=conn)
             completed_at = datetime.utcnow().isoformat() if manual_status == "Completed" else None
@@ -742,7 +790,7 @@ class TaskService:
                 """
                 UPDATE tasks
                 SET phase_id = ?, title = ?, description = ?, owner_user_id = ?, pic_user_id = ?,
-                    manual_status = ?, priority = ?, deadline = ?, completed_at = ?, next_action = ?,
+                    manual_status = ?, priority = ?, start_date = ?, end_date = ?, deadline = ?, completed_at = ?, next_action = ?,
                     latest_update_summary = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
                 """,
@@ -754,7 +802,9 @@ class TaskService:
                     pic_id,
                     manual_status,
                     priority,
-                    _parse_deadline(deadline),
+                    parsed_start,
+                    parsed_end,
+                    parsed_deadline,
                     completed_at,
                     _clean(next_action) or None,
                     _clean(latest_update_summary) or None,
@@ -821,16 +871,105 @@ class TaskService:
                 LEFT JOIN users owner ON owner.id = t.owner_user_id
                 LEFT JOIN users pic ON pic.id = t.pic_user_id
                 WHERE t.archived_at IS NULL
-                ORDER BY t.deadline IS NULL, t.deadline, t.id
+                ORDER BY COALESCE(t.end_date, t.deadline) IS NULL, COALESCE(t.end_date, t.deadline), t.id
                 """
             ).fetchall()
-        items = []
-        for row in rows:
-            item = dict(row)
-            item["health_status"] = compute_health_status(item["manual_status"], item["deadline"])
-            item["stage_label"] = f"{item.get('stage_name') or '-'} | {item.get('stage_status') or '-'}"
-            items.append(item)
-        return items
+        return [self._serialize_task_row(row) for row in rows]
+
+    def list_task_pics(self) -> list[str]:
+        with self.db.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT DISTINCT pic.display_name AS pic_name
+                FROM tasks t
+                LEFT JOIN users pic ON pic.id = t.pic_user_id
+                WHERE t.archived_at IS NULL
+                  AND pic.display_name IS NOT NULL
+                ORDER BY pic.display_name COLLATE NOCASE
+                """
+            ).fetchall()
+        return [row["pic_name"] for row in rows if row["pic_name"]]
+
+    def board_snapshot(
+        self,
+        status_filter: str | None = None,
+        pic_filter: str | None = None,
+        search_term: str = "",
+        limits_by_status: dict[str, int] | None = None,
+    ) -> dict[str, Any]:
+        active_statuses = self.master_data.task_statuses() or MANUAL_STATUSES
+        if status_filter and status_filter not in active_statuses:
+            active_statuses = [status_filter] + active_statuses
+        statuses = [status_filter] if status_filter else active_statuses
+        search_text = (search_term or "").strip().lower()
+        limit_map = limits_by_status or {}
+
+        filters = ["t.archived_at IS NULL"]
+        params: list[Any] = []
+        if pic_filter:
+            filters.append("pic.display_name = ?")
+            params.append(pic_filter)
+        if search_text:
+            filters.append(
+                "("
+                "LOWER(t.title) LIKE ? OR LOWER(COALESCE(o.title, '')) LIKE ? "
+                "OR LOWER(COALESCE(pic.display_name, '')) LIKE ?"
+                ")"
+            )
+            pattern = f"%{search_text}%"
+            params.extend([pattern, pattern, pattern])
+        where_clause = " AND ".join(filters)
+
+        counts_by_status = {status: 0 for status in statuses}
+        items_by_status = {status: [] for status in statuses}
+
+        with self.db.connection() as conn:
+            count_rows = conn.execute(
+                f"""
+                SELECT t.manual_status, COUNT(*) AS total
+                FROM tasks t
+                JOIN opportunities o ON o.id = t.opportunity_id
+                JOIN phases p ON p.id = t.phase_id
+                LEFT JOIN users pic ON pic.id = t.pic_user_id
+                WHERE {where_clause}
+                GROUP BY t.manual_status
+                """,
+                params,
+            ).fetchall()
+            for row in count_rows:
+                if row["manual_status"] in counts_by_status:
+                    counts_by_status[row["manual_status"]] = row["total"]
+
+            for status in statuses:
+                limit = max(1, int(limit_map.get(status, 5)))
+                status_rows = conn.execute(
+                    f"""
+                    SELECT
+                        t.*,
+                        o.title AS opportunity_title,
+                        p.name AS phase_name,
+                        p.name AS stage_name,
+                        p.phase_status AS stage_status,
+                        owner.display_name AS owner_name,
+                        pic.display_name AS pic_name
+                    FROM tasks t
+                    JOIN opportunities o ON o.id = t.opportunity_id
+                    JOIN phases p ON p.id = t.phase_id
+                    LEFT JOIN users owner ON owner.id = t.owner_user_id
+                    LEFT JOIN users pic ON pic.id = t.pic_user_id
+                    WHERE {where_clause} AND t.manual_status = ?
+                    ORDER BY COALESCE(t.end_date, t.deadline) IS NULL, COALESCE(t.end_date, t.deadline), t.id
+                    LIMIT ?
+                    """,
+                    [*params, status, limit],
+                ).fetchall()
+                items_by_status[status] = [self._serialize_task_row(row) for row in status_rows]
+
+        return {
+            "statuses": statuses,
+            "counts_by_status": counts_by_status,
+            "items_by_status": items_by_status,
+        }
 
     def board_columns(self) -> dict[str, list[dict[str, Any]]]:
         statuses = self.master_data.task_statuses() or MANUAL_STATUSES

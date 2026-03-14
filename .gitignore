@@ -6,7 +6,18 @@ build/
 dist/
 *.spec
 *.exe
+!release/web-launcher/*.spec
 
 data/
+web/node_modules/
+web/dist/
+release/web-launcher/build/
+release/web-launcher/dist/
+font-montserrat.zip
+font-montserrat/*.otf
+!font-montserrat/Montserrat-Regular.otf
+!font-montserrat/Montserrat-Medium.otf
+!font-montserrat/Montserrat-SemiBold.otf
+!font-montserrat/Montserrat-Bold.otf
 
 SKILL.zip

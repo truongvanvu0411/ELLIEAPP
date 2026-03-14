@@ -1,27 +1,23 @@
 - [x] Restate goal + acceptance criteria
-- [x] Locate existing implementation / patterns
-- [x] Design: minimal approach + key decisions
-- [x] Implement Opportunities multi-stage-status view
-- [x] Add/adjust regression checks
-- [x] Run verification (compile/UAT/manual repro/build)
+- [x] Locate the current web entrypoint and packaging constraints
+- [x] Design a minimal launcher flow for a shareable web `.exe`
+- [x] Implement launcher + packaging files inside a dedicated repo folder
+- [x] Build the frontend bundle and packaged `.exe`
+- [x] Smoke test the packaged launcher
 - [x] Summarize changes + verification story
 - [x] Record lessons (if any)
 
 Acceptance Criteria
-- In `Opportunities`, users can view multiple `stage-status` pairs at the same time under a single opportunity.
-- Each `stage-status` pair renders as its own task cluster, all under the same parent opportunity.
-- There is a clear `Add Stage-Status` flow.
-- Existing stage/task CRUD still works and tasks remain attached to exactly one stage-status pair.
-- Existing flows still work: import, create opportunity/stage/task, dashboard, task board status update, local SQLite persistence.
+- The repo contains a dedicated packaging folder for the shareable web build.
+- There is a Windows `.exe` launcher that starts the local web app and opens it for the user.
+- The packaged build includes the bundled frontend, logo, fonts, and seed database needed to run on another machine.
 
 Working Notes
-- Keep the data model unchanged from the previous stage-container implementation.
-- Change only Opportunities rendering/interaction from single-stage selector to multi-stage sections.
-- Keep `selected_stage_id` for actions, but remove the UI dependency on viewing one stage at a time.
-- Build output should still end up outside the repo root at `..\\Ellie.exe`.
+- Prefer the smallest reliable approach: package the existing FastAPI + React bundle with a tiny launcher window instead of introducing a new desktop shell dependency.
+- A one-file PyInstaller build is acceptable if the launcher can start the server and the app works from the extracted bundle.
 
 Results
-- Reworked `Opportunities` so all stage-status pairs render together as separate task clusters under one opportunity instead of a single-stage selector.
-- Added clearer `Add Stage-Status` wording while keeping existing stage/task CRUD behavior intact.
-- Kept the current data model and selection logic, using `selected_stage_id` only for actions and highlight state.
-- Verified with `py_compile`, `tests/run_uat.py` (`19/19` pass), GUI smoke check, and a rebuilt external release at `..\\Ellie.exe`.
+- Added `main_web_launcher.py` as a small native launcher that starts the bundled FastAPI app, opens the browser, and shuts the server down when the launcher closes.
+- Added `release/web-launcher/` with the PyInstaller spec, build script, and packaging README.
+- Built `release/web-launcher/dist/EllieWebLauncher.exe`.
+- Smoke-tested the packaged `.exe` by launching it, confirming `http://127.0.0.1:8000/api/health` returned `200 {"status":"ok"}`, then stopping the launcher and confirming the port stopped responding.
