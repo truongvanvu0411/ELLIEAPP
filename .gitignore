@@ -13,6 +13,7 @@ web/node_modules/
 web/dist/
 release/web-launcher/build/
 release/web-launcher/dist/
+release/share/
 font-montserrat.zip
 font-montserrat/*.otf
 !font-montserrat/Montserrat-Regular.otf

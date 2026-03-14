@@ -1103,17 +1103,19 @@ a {
 }
 
 .timeline-wrap {
+  --timeline-label-width: 220px;
   border-radius: 18px;
   border: 1px solid rgba(130, 149, 204, 0.16);
   background: linear-gradient(180deg, rgba(221, 234, 255, 0.82), rgba(234, 242, 255, 0.9));
   overflow: hidden;
   min-height: 0;
+  position: relative;
 }
 
 .timeline-header-grid,
 .timeline-row {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: var(--timeline-label-width) 1fr;
 }
 
 .timeline-header-grid > div:first-child,
@@ -1170,6 +1172,40 @@ a {
   width: 1px;
   background: rgba(130, 149, 204, 0.14);
   pointer-events: none;
+}
+
+.timeline-today-marker {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: calc(var(--timeline-label-width) + ((100% - var(--timeline-label-width)) * var(--today-pct) / 100));
+  width: 0;
+  border-left: 2px solid rgba(217, 95, 122, 0.92);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.timeline-today-marker::before,
+.timeline-today-marker::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 3px solid rgba(217, 95, 122, 0.96);
+  transform: translate(-50%, 0);
+  box-shadow: 0 4px 10px rgba(217, 95, 122, 0.18);
+}
+
+.timeline-today-marker::before {
+  top: -6px;
+}
+
+.timeline-today-marker::after {
+  bottom: -6px;
 }
 
 .timeline-pill {
@@ -1744,6 +1780,10 @@ a {
     grid-template-columns: 1fr;
   }
 
+  .timeline-wrap {
+    --timeline-label-width: 0px;
+  }
+
   .task-table-head {
     display: none;
   }
@@ -1754,6 +1794,10 @@ a {
 
   .timeline-track {
     min-height: 90px;
+  }
+
+  .timeline-today-marker {
+    display: none;
   }
 
   .user-card {

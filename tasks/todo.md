@@ -1,23 +1,18 @@
 - [x] Restate goal + acceptance criteria
-- [x] Locate the current web entrypoint and packaging constraints
-- [x] Design a minimal launcher flow for a shareable web `.exe`
-- [x] Implement launcher + packaging files inside a dedicated repo folder
-- [x] Build the frontend bundle and packaged `.exe`
-- [x] Smoke test the packaged launcher
-- [x] Summarize changes + verification story
-- [x] Record lessons (if any)
+- [x] Locate the current packaged web launcher and existing share zip
+- [x] Design the minimal rebuild flow: rebuild launcher, overwrite share package, then commit and push code
+- [ ] Rebuild the packaged launcher from current source
+- [ ] Overwrite the existing share folder/zip with the rebuilt launcher
+- [ ] Verify the rebuilt package exists
+- [ ] Commit the latest source changes
+- [ ] Push to the original git remote
+- [ ] Summarize results + any push blockers
 
 Acceptance Criteria
-- The repo contains a dedicated packaging folder for the shareable web build.
-- There is a Windows `.exe` launcher that starts the local web app and opens it for the user.
-- The packaged build includes the bundled frontend, logo, fonts, and seed database needed to run on another machine.
+- The shareable web package is rebuilt from the latest source.
+- `release/share/EllieWeb-test-package-20260314.zip` is overwritten with the fresh build.
+- The latest code changes are committed and pushed to the original git remote if permissions allow.
 
 Working Notes
-- Prefer the smallest reliable approach: package the existing FastAPI + React bundle with a tiny launcher window instead of introducing a new desktop shell dependency.
-- A one-file PyInstaller build is acceptable if the launcher can start the server and the app works from the extracted bundle.
-
-Results
-- Added `main_web_launcher.py` as a small native launcher that starts the bundled FastAPI app, opens the browser, and shuts the server down when the launcher closes.
-- Added `release/web-launcher/` with the PyInstaller spec, build script, and packaging README.
-- Built `release/web-launcher/dist/EllieWebLauncher.exe`.
-- Smoke-tested the packaged `.exe` by launching it, confirming `http://127.0.0.1:8000/api/health` returned `200 {"status":"ok"}`, then stopping the launcher and confirming the port stopped responding.
+- Keep the release artifact local; push source code, not the packaged `.exe`/`.zip`.
+- If git push still fails, report the exact remote auth error and leave the commit ready locally.

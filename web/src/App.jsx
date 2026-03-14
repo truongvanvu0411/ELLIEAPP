@@ -1847,6 +1847,13 @@ function TimelineView({ timeline, onBarClick, onRangeCommit }) {
   }
   return (
     <div className="timeline-wrap">
+      {timeline.todayPct !== null ? (
+        <div
+          className="timeline-today-marker"
+          style={{ "--today-pct": timeline.todayPct }}
+          aria-label="Current day marker"
+        />
+      ) : null}
       <div className="timeline-header-grid">
         <div>{t("task.table.oppTasks")}</div>
         <div className="timeline-months">
@@ -2364,7 +2371,7 @@ function PageSkeleton({ label, compact = false }) {
 
 function buildTimeline(detail) {
   if (!detail?.tasks?.length) {
-    return { months: [], rows: [], boundaries: [], baseDate: null, finishDate: null };
+    return { months: [], rows: [], boundaries: [], todayPct: null, baseDate: null, finishDate: null };
   }
   const datedTasks = detail.tasks
     .map((task) => {
@@ -2377,7 +2384,7 @@ function buildTimeline(detail) {
     })
     .filter(Boolean);
   if (!datedTasks.length) {
-    return { months: [], rows: [], boundaries: [], baseDate: null, finishDate: null };
+    return { months: [], rows: [], boundaries: [], todayPct: null, baseDate: null, finishDate: null };
   }
   const today = new Date();
   const minDate = datedTasks.reduce(
@@ -2444,10 +2451,17 @@ function buildTimeline(detail) {
     };
   });
 
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const todayPct =
+    todayStart >= base && todayStart <= finish
+      ? (differenceInDays(base, todayStart) / totalSpanDays) * 100
+      : null;
+
   return {
     months,
     rows,
     boundaries,
+    todayPct,
     baseDate: base.toISOString(),
     finishDate: finish.toISOString(),
   };
