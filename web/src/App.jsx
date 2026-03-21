@@ -4,49 +4,82 @@ import {
   useContext,
   useDeferredValue,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   ChevronLeft,
   ChevronRight,
   BriefcaseBusiness,
+  Building2,
   CalendarDays,
-  CheckCircle2,
   Clock3,
   Grid2X2,
   LayoutDashboard,
   LoaderCircle,
   PencilLine,
+  Paperclip,
   Plus,
   Power,
   RefreshCcw,
   Search,
   Save,
   Settings,
+  Upload,
+  Download,
   Target,
   Trash2,
+  X,
 } from "lucide-react";
 import { api } from "./api";
+import {
+  AIAssistPanel,
+  ForecastDashboardPanel,
+  ForecastImportPanel,
+  SearchablePersonField,
+} from "./extensionComponents";
+import { MindmapEditorPage, MindmapPreviewCard } from "./mindmapEditor";
 
 const NAV_ITEMS = [
   { to: "/dashboard", labelKey: "nav.dashboard", icon: LayoutDashboard },
+  { to: "/customers", labelKey: "nav.customers", icon: Building2 },
   { to: "/opportunities", labelKey: "nav.opportunities", icon: BriefcaseBusiness },
   { to: "/task-board", labelKey: "nav.taskBoard", icon: Grid2X2 },
   { to: "/settings", labelKey: "nav.settings", icon: Settings },
 ];
 
 const TASK_PRIORITIES = ["Low", "Normal", "High", "Critical"];
+const STAKEHOLDER_TYPES = [
+  "AM",
+  "Delivery Lead",
+  "SE",
+  "Manager",
+  "Decision Maker",
+  "Influencer",
+  "External PIC",
+  "Support",
+  "Khác",
+];
+const STAKEHOLDER_PARTIES = ["Nội bộ", "Khách hàng"];
+const SALES_MODEL_OPTIONS = ["T&M", "Fixed cost", "Cả hai"];
+const CUSTOMER_NEED_OPTIONS = ["要件定義 / requirements", "Phát triển", "Bảo trì", "PoC / demo", "Chưa rõ"];
+const DELIVERY_MODE_OPTIONS = ["Chỉ onsite", "Onsite + offshore", "Chưa rõ"];
 const MASTER_CATEGORY_META = [
   { key: "task_status", titleKey: "master.taskStatuses", subtitleKey: "master.taskStatusesSub" },
   { key: "pipeline_status", titleKey: "master.pipelineStatuses", subtitleKey: "master.pipelineStatusesSub" },
   { key: "priority_stage", titleKey: "master.priorityStages", subtitleKey: "master.priorityStagesSub" },
 ];
+const OPENAI_PLANNING_MODELS = ["gpt-5-mini", "gpt-5.4", "gpt-5.4-pro"];
+const OPENAI_TEXT_MODELS = ["gpt-5-mini", "gpt-5.4", "gpt-5.4-pro"];
+const GEMINI_PLANNING_MODELS = ["gemini-2.5-flash", "gemini-2.5-pro"];
+const GEMINI_TEXT_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
 
 const I18N = {
   vi: {
     "nav.dashboard": "Tổng quan",
+    "nav.customers": "Khách hàng",
     "nav.opportunities": "Cơ hội",
     "nav.taskBoard": "Bảng việc",
     "nav.settings": "Thiết lập",
@@ -77,6 +110,18 @@ const I18N = {
     "dashboard.viewAll": "Xem tất cả",
     "dashboard.dueSoonTitle": "Sắp đến hạn",
     "dashboard.dueSoonSub": "Các deadline vẫn còn kịp xoay chuyển",
+    "customers.title": "Khách hàng",
+    "customers.subtitle": "Quản lý folder cha của cơ hội. Một khách hàng có thể chứa nhiều cơ hội.",
+    "customers.loading": "Đang tải khách hàng...",
+    "customers.empty": "Chưa có khách hàng",
+    "customers.emptyBody": "Tạo khách hàng trước rồi gắn cơ hội vào đúng folder cha.",
+    "customers.create": "Thêm khách hàng",
+    "customers.name": "Tên khách hàng",
+    "customers.note": "Ghi chú",
+    "customers.opportunityCount": "{count} cơ hội",
+    "customers.updated": "Đã cập nhật khách hàng.",
+    "customers.created": "Đã tạo khách hàng.",
+    "customers.deleted": "Đã xóa khách hàng.",
     "opportunities.title": "Cơ hội",
     "opportunities.search": "Tìm pipeline...",
     "opportunities.loadingList": "Đang tải danh sách cơ hội...",
@@ -97,10 +142,13 @@ const I18N = {
     "opportunities.create": "Tạo cơ hội",
     "opportunities.edit": "Sửa cơ hội",
     "opportunities.formTitle": "Tên cơ hội",
+    "opportunities.customer": "Khách hàng",
     "opportunities.department": "Phòng ban",
     "opportunities.externalPic": "PIC bên ngoài",
     "opportunities.pipeline": "Pipeline",
     "opportunities.priorityStage": "Giai đoạn ưu tiên",
+    "opportunities.expectedRevenue": "Doanh thu dự kiến",
+    "opportunities.targetStartTime": "Target start time",
     "opportunities.detail": "Chi tiết",
     "opportunities.created": "Đã tạo cơ hội trong workspace.",
     "opportunities.updated": "Đã cập nhật cơ hội.",
@@ -140,6 +188,11 @@ const I18N = {
     "common.delete": "Xóa",
     "common.active": "Đang dùng",
     "common.inactive": "Ngừng dùng",
+    "common.attachments": "Tệp đính kèm",
+    "common.attachmentsHint": "Upload file liên quan trực tiếp trong record này.",
+    "common.uploadFile": "Upload file",
+    "common.noAttachments": "Chưa có file đính kèm",
+    "common.uploadAfterSave": "Lưu record trước rồi upload file đính kèm.",
     "common.loading": "Đang tải...",
     "common.updated": "Đã cập nhật",
     "common.saved": "Đã lưu",
@@ -147,6 +200,11 @@ const I18N = {
     "common.noTasksFound": "Không tìm thấy công việc",
     "common.noTasksFoundBody": "Hãy đổi bộ lọc hoặc tạo công việc mới.",
     "common.nothingHere": "Chưa có gì",
+    "modal.close": "Đóng popup",
+    "modal.unsavedTitle": "Bạn có thay đổi chưa lưu",
+    "modal.unsavedBody": "Bạn muốn lưu thông tin đang chỉnh sửa trước khi đóng popup không?",
+    "modal.continueEditing": "Tiếp tục sửa",
+    "modal.discardChanges": "Không lưu",
     "task.form.create": "Tạo công việc",
     "task.form.stage": "Giai đoạn",
     "task.form.pairStatus": "Trạng thái cặp",
@@ -160,6 +218,14 @@ const I18N = {
     "task.form.nextAction": "Hành động tiếp theo",
     "task.form.description": "Mô tả",
     "task.form.latestUpdate": "Cập nhật mới nhất",
+    "task.form.subtasks": "Subtasks",
+    "task.form.subtasksHint": "Chia nhỏ task lớn thành các đầu việc đơn giản để bám tiến độ.",
+    "task.form.addSubtask": "Thêm subtask",
+    "task.form.subtaskName": "Tên subtask",
+    "task.form.subtaskPic": "PIC subtask",
+    "task.form.subtaskDeadline": "Deadline subtask",
+    "task.form.subtaskNote": "Note subtask",
+    "task.form.removeSubtask": "Xóa subtask",
     "task.created": "Đã tạo công việc.",
     "task.moved": "Đã chuyển công việc sang {status}.",
     "task.timelineUpdated": "Đã cập nhật timeline.",
@@ -176,6 +242,7 @@ const I18N = {
   },
   en: {
     "nav.dashboard": "Dashboard",
+    "nav.customers": "Customers",
     "nav.opportunities": "Opportunities",
     "nav.taskBoard": "Task Board",
     "nav.settings": "Settings",
@@ -206,6 +273,18 @@ const I18N = {
     "dashboard.viewAll": "View all",
     "dashboard.dueSoonTitle": "Due Soon",
     "dashboard.dueSoonSub": "Upcoming deadlines you can still shape",
+    "customers.title": "Customers",
+    "customers.subtitle": "Manage the parent folder above opportunities. One customer can own many opportunities.",
+    "customers.loading": "Loading customers...",
+    "customers.empty": "No customers yet",
+    "customers.emptyBody": "Create a customer first, then attach opportunities to it.",
+    "customers.create": "New Customer",
+    "customers.name": "Customer name",
+    "customers.note": "Note",
+    "customers.opportunityCount": "{count} opportunities",
+    "customers.updated": "Customer updated.",
+    "customers.created": "Customer created.",
+    "customers.deleted": "Customer deleted.",
     "opportunities.title": "Opportunities",
     "opportunities.search": "Search pipeline...",
     "opportunities.loadingList": "Loading opportunities...",
@@ -226,10 +305,13 @@ const I18N = {
     "opportunities.create": "Create Opportunity",
     "opportunities.edit": "Edit Opportunity",
     "opportunities.formTitle": "Opportunity title",
+    "opportunities.customer": "Customer",
     "opportunities.department": "Department",
     "opportunities.externalPic": "External PIC",
     "opportunities.pipeline": "Pipeline",
     "opportunities.priorityStage": "Priority stage",
+    "opportunities.expectedRevenue": "Expected revenue",
+    "opportunities.targetStartTime": "Target start time",
     "opportunities.detail": "Detail",
     "opportunities.created": "Opportunity created in the local workspace.",
     "opportunities.updated": "Opportunity updated.",
@@ -269,6 +351,11 @@ const I18N = {
     "common.delete": "Delete",
     "common.active": "Active",
     "common.inactive": "Inactive",
+    "common.attachments": "Attachments",
+    "common.attachmentsHint": "Upload files directly on this record.",
+    "common.uploadFile": "Upload file",
+    "common.noAttachments": "No attachments yet",
+    "common.uploadAfterSave": "Save the record first, then upload attachments.",
     "common.loading": "Loading...",
     "common.updated": "Updated",
     "common.saved": "Saved",
@@ -276,6 +363,11 @@ const I18N = {
     "common.noTasksFound": "No tasks found",
     "common.noTasksFoundBody": "Adjust your filters or create a fresh task.",
     "common.nothingHere": "Nothing here",
+    "modal.close": "Close popup",
+    "modal.unsavedTitle": "You have unsaved changes",
+    "modal.unsavedBody": "Do you want to save your edits before closing this popup?",
+    "modal.continueEditing": "Continue editing",
+    "modal.discardChanges": "Don't save",
     "task.form.create": "Create Task",
     "task.form.stage": "Stage",
     "task.form.pairStatus": "Pair status",
@@ -289,6 +381,14 @@ const I18N = {
     "task.form.nextAction": "Next action",
     "task.form.description": "Description",
     "task.form.latestUpdate": "Latest update",
+    "task.form.subtasks": "Subtasks",
+    "task.form.subtasksHint": "Break a large task into smaller follow-up items.",
+    "task.form.addSubtask": "Add subtask",
+    "task.form.subtaskName": "Subtask name",
+    "task.form.subtaskPic": "Subtask PIC",
+    "task.form.subtaskDeadline": "Subtask deadline",
+    "task.form.subtaskNote": "Subtask note",
+    "task.form.removeSubtask": "Remove subtask",
     "task.created": "Task created.",
     "task.moved": "Task moved to {status}.",
     "task.timelineUpdated": "Timeline updated.",
@@ -330,6 +430,7 @@ export default function App() {
     stageNames: [],
     stageStatuses: [],
   });
+  const [taskEditorDirty, setTaskEditorDirty] = useState(false);
 
   function pushToast(message, tone = "info") {
     if (!message) {
@@ -381,18 +482,21 @@ export default function App() {
 
   async function openTaskEditor(task) {
     try {
-      const detail = await api.getOpportunity(task.opportunity_id);
+      const [detail, taskDetail] = await Promise.all([
+        api.getOpportunity(task.opportunity_id),
+        api.getTask(task.id),
+      ]);
       setTaskEditor({
-        task,
+        task: taskDetail,
         stageNames: uniqueValues([
           ...(bootstrap?.priority_stages || []),
           ...(detail?.stages || []).map((stage) => stage.stage_name),
-          task.stage_name,
+          taskDetail.stage_name,
         ]),
         stageStatuses: uniqueValues([
           ...(bootstrap?.pipeline_statuses || []),
           ...(detail?.stages || []).map((stage) => stage.stage_status),
-          task.stage_status,
+          taskDetail.stage_status,
         ]),
       });
     } catch (err) {
@@ -401,6 +505,7 @@ export default function App() {
   }
 
   function closeTaskEditor() {
+    setTaskEditorDirty(false);
     setTaskEditor({ task: null, stageNames: [], stageStatuses: [] });
   }
 
@@ -415,6 +520,26 @@ export default function App() {
     try {
       await saveTaskPatch(taskEditor.task, formData);
       closeTaskEditor();
+    } catch (err) {
+      pushToast(err.message, "error");
+    }
+  }
+
+  async function handleDeleteTask(task, options = {}) {
+    if (!task?.id) {
+      return;
+    }
+    const { confirmMessage = "Delete this task?", successMessage = "Task deleted.", closeEditor = false } = options;
+    if (!window.confirm(confirmMessage)) {
+      return;
+    }
+    try {
+      await api.deleteTask(task.id);
+      if (closeEditor) {
+        closeTaskEditor();
+      }
+      setTaskRefreshTick((value) => value + 1);
+      pushToast(successMessage, "success");
     } catch (err) {
       pushToast(err.message, "error");
     }
@@ -517,6 +642,36 @@ export default function App() {
               }
             />
             <Route
+              path="/customers/:customerId/mindmap"
+              element={
+                <MindmapEditorPage
+                  entityType="customer"
+                  onNotice={(message) => pushToast(message, "info")}
+                  onError={(message) => pushToast(message, "error")}
+                />
+              }
+            />
+            <Route
+              path="/customers"
+              element={
+                <CustomersView
+                  onNotice={(message) => pushToast(message, "info")}
+                  onError={(message) => pushToast(message, "error")}
+                  onBootstrapChange={loadBootstrap}
+                />
+              }
+            />
+            <Route
+              path="/opportunities/:opportunityId/mindmap"
+              element={
+                <MindmapEditorPage
+                  entityType="opportunity"
+                  onNotice={(message) => pushToast(message, "info")}
+                  onError={(message) => pushToast(message, "error")}
+                />
+              }
+            />
+            <Route
               path="/opportunities"
               element={
                 <OpportunitiesView
@@ -557,16 +712,27 @@ export default function App() {
         )}
         </main>
 
-        <Modal open={Boolean(taskEditor.task)} title={t("task.details")} onClose={closeTaskEditor}>
+        <Modal
+          open={Boolean(taskEditor.task)}
+          title={t("task.details")}
+          onClose={closeTaskEditor}
+          dirty={taskEditorDirty}
+          formId="task-editor-form"
+        >
+        {({ requestClose }) => (
           <TaskForm
+            formId="task-editor-form"
             bootstrap={bootstrap}
             stageNames={taskEditor.stageNames}
             stageStatuses={taskEditor.stageStatuses}
             initialData={taskEditor.task}
-            onCancel={closeTaskEditor}
+            onDirtyChange={setTaskEditorDirty}
+            onCancel={requestClose}
+            onDelete={taskEditor.task ? () => handleDeleteTask(taskEditor.task, { closeEditor: true }) : null}
             onSubmit={handleTaskEditorSubmit}
           />
-        </Modal>
+        )}
+      </Modal>
       </div>
     </I18nContext.Provider>
   );
@@ -574,11 +740,19 @@ export default function App() {
 
 function DashboardView({ onNotice, onError, onEditTask, taskRefreshTick }) {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
+  const [forecast, setForecast] = useState(null);
+  const [kpiModal, setKpiModal] = useState(null);
+  const [forecastFilters, setForecastFilters] = useState({
+    member: "",
+    customer_id: "",
+    certainty: "",
+    rev_type: "",
+    keyword: "",
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const overdueRef = useRef(null);
-  const dueSoonRef = useRef(null);
 
   useEffect(() => {
     let isActive = true;
@@ -607,6 +781,39 @@ function DashboardView({ onNotice, onError, onEditTask, taskRefreshTick }) {
     };
   }, [taskRefreshTick]);
 
+  useEffect(() => {
+    let active = true;
+    api
+      .getForecastDashboard(forecastFilters)
+      .then((payload) => {
+        if (active) {
+          setForecast(payload);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          onError(err.message);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [forecastFilters]);
+
+  const forecastCustomers = useMemo(() => {
+    const source = data?.opportunities || [];
+    const seen = new Map();
+    source.forEach((item) => {
+      if (!item.customer_id || !item.customer_name) {
+        return;
+      }
+      if (!seen.has(item.customer_id)) {
+        seen.set(item.customer_id, { id: item.customer_id, name: item.customer_name });
+      }
+    });
+    return Array.from(seen.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [data]);
+
   if (loading) {
     return <PageSkeleton label={t("dashboard.loading")} />;
   }
@@ -618,59 +825,350 @@ function DashboardView({ onNotice, onError, onEditTask, taskRefreshTick }) {
   }
 
   const metrics = data.metrics;
+  const allTasks = metrics.all_tasks || [];
   const recentTasks = metrics.recent_tasks || [];
   const overdueTasks = metrics.overdue_tasks || [];
   const dueSoonTasks = metrics.due_soon_tasks || [];
 
-  function scrollToSection(ref) {
-    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  function openKpiModal(type) {
+    if (type === "opportunities") {
+      setKpiModal({
+        title: t("dashboard.opportunities"),
+        body: (
+          <OpportunityMiniList
+            items={data.opportunities || []}
+            emptyMessage={t("common.nothingHere")}
+            onSelect={(item) => {
+              setKpiModal(null);
+              navigate(`/opportunities?selected=${item.id}`);
+            }}
+          />
+        ),
+      });
+      return;
+    }
+    const map = {
+      tasks: { title: t("dashboard.tasks"), items: allTasks },
+      overdue: { title: t("dashboard.overdueTitle"), items: overdueTasks },
+      dueSoon: { title: t("dashboard.dueSoonTitle"), items: dueSoonTasks },
+      recent: { title: t("dashboard.recentTitle"), items: recentTasks },
+    };
+    const modal = map[type];
+    if (!modal) {
+      return;
+    }
+    setKpiModal({
+      title: modal.title,
+      body: (
+        <TaskList
+          tasks={modal.items}
+          emptyMessage={t("common.nothingHere")}
+          onTaskSelect={(task) => {
+            setKpiModal(null);
+            onEditTask(task);
+          }}
+        />
+      ),
+    });
   }
 
   return (
     <section className="page-layout">
       <section className="metric-row">
-        <MetricCard icon={BriefcaseBusiness} label={t("dashboard.opportunities")} value={metrics.opportunity_count} />
-        <MetricCard icon={Target} label={t("dashboard.tasks")} value={metrics.task_count} />
+        <MetricCard
+          icon={BriefcaseBusiness}
+          label={t("dashboard.opportunities")}
+          value={metrics.opportunity_count}
+          onClick={() => openKpiModal("opportunities")}
+        />
+        <MetricCard
+          icon={Target}
+          label={t("dashboard.tasks")}
+          value={metrics.task_count}
+          onClick={() => openKpiModal("tasks")}
+        />
         <MetricCard
           icon={Clock3}
           label={t("dashboard.overdue")}
           value={metrics.overdue_count}
           accent="danger"
-          onClick={() => scrollToSection(overdueRef)}
+          onClick={() => openKpiModal("overdue")}
         />
         <MetricCard
           icon={CalendarDays}
           label={t("dashboard.dueSoon")}
           value={metrics.due_soon_count}
           accent="warning"
-          onClick={() => scrollToSection(dueSoonRef)}
+          onClick={() => openKpiModal("dueSoon")}
         />
       </section>
 
-      <div className="split-grid">
-        <div ref={overdueRef}>
-          <Panel title={t("dashboard.overdueTitle")} subtitle={t("dashboard.overdueSub")} actionLabel={t("dashboard.focusList")}>
-            <TaskList
-              tasks={overdueTasks}
-              emptyMessage={t("common.nothingHere")}
-              onTaskSelect={onEditTask}
-            />
+      <Panel title="Forecast Dashboard" subtitle="Target / Actual / Expected / Gap in VND">
+        <ForecastDashboardPanel
+          data={forecast || data.forecast}
+          filters={forecastFilters}
+          customers={forecastCustomers}
+          onFilterChange={(patch) => setForecastFilters((current) => ({ ...current, ...patch }))}
+        />
+      </Panel>
+
+      <Modal open={Boolean(kpiModal)} title={kpiModal?.title || ""} onClose={() => setKpiModal(null)}>
+        <div className="kpi-modal-body">
+          {kpiModal?.body || <InlineState title={t("dashboard.empty")} body={t("common.nothingHere")} compact />}
+        </div>
+      </Modal>
+    </section>
+  );
+}
+
+function CustomersView({ onNotice, onError, onBootstrapChange }) {
+  const { t } = useI18n();
+  const [customers, setCustomers] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [forecastDetail, setForecastDetail] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState({ name: "", note: "" });
+  const [editingId, setEditingId] = useState(null);
+  const [editingValue, setEditingValue] = useState({ name: "", note: "" });
+  const [working, setWorking] = useState(false);
+
+  useEffect(() => {
+    let isActive = true;
+    setLoading(true);
+    api
+      .getCustomers()
+      .then((payload) => {
+        if (isActive) {
+          setCustomers(payload);
+          setError("");
+        }
+      })
+      .catch((err) => {
+        if (isActive) {
+          setError(err.message);
+          onError(err.message);
+        }
+      })
+      .finally(() => {
+        if (isActive) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      isActive = false;
+    };
+  }, [onError]);
+
+  useEffect(() => {
+    if (!selectedId && customers[0]?.id) {
+      setSelectedId(customers[0].id);
+    }
+  }, [customers, selectedId]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setDetail(null);
+      return;
+    }
+    api.getCustomer(selectedId).then(setDetail).catch((err) => onError(err.message));
+  }, [selectedId]);
+
+  async function syncCustomers(items, message) {
+    setCustomers(items);
+    await onBootstrapChange({ silent: true });
+    onNotice(message);
+  }
+
+  async function handleCreate(event) {
+    event.preventDefault();
+    if (!draft.name.trim()) {
+      return;
+    }
+    setWorking(true);
+    try {
+      const payload = await api.createCustomer(draft);
+      setDraft({ name: "", note: "" });
+      await syncCustomers(payload.items, t("customers.created"));
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function handleSave(customerId) {
+    if (!editingValue.name.trim()) {
+      return;
+    }
+    setWorking(true);
+    try {
+      const payload = await api.updateCustomer(customerId, editingValue);
+      setEditingId(null);
+      setEditingValue({ name: "", note: "" });
+      await syncCustomers(payload.items, t("customers.updated"));
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function handleDelete(customerId) {
+    setWorking(true);
+    try {
+      const payload = await api.deleteCustomer(customerId);
+      await syncCustomers(payload.items, t("customers.deleted"));
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return (
+    <section className="page-layout customer-page">
+      {error && !customers.length ? (
+        <InlineState tone="error" title={t("customers.title")} body={error} />
+      ) : null}
+      <Panel title={t("customers.title")} subtitle={t("customers.subtitle")}>
+        <form className="customer-create-grid" onSubmit={handleCreate}>
+          <input
+            value={draft.name}
+            onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+            placeholder={t("customers.name")}
+          />
+          <input
+            value={draft.note}
+            onChange={(event) => setDraft((current) => ({ ...current, note: event.target.value }))}
+            placeholder={t("customers.note")}
+          />
+          <button className="primary-button" type="submit" disabled={working}>
+            <Plus size={15} />
+            {t("customers.create")}
+          </button>
+        </form>
+      </Panel>
+
+      <div className="split-grid customer-detail-grid">
+        <Panel title={t("customers.title")} subtitle={t("customers.emptyBody")}>
+          {loading ? (
+            <PageSkeleton label={t("customers.loading")} compact />
+          ) : customers.length ? (
+            <div className="customer-list">
+            {customers.map((customer) => {
+              const editing = editingId === customer.id;
+              return (
+                <div key={customer.id} className={`customer-row${selectedId === customer.id ? " active" : ""}`} onClick={() => setSelectedId(customer.id)}>
+                  <div className="customer-row-main">
+                    {editing ? (
+                      <div className="customer-edit-grid">
+                        <input
+                          value={editingValue.name}
+                          onChange={(event) =>
+                            setEditingValue((current) => ({ ...current, name: event.target.value }))
+                          }
+                        />
+                        <input
+                          value={editingValue.note}
+                          onChange={(event) =>
+                            setEditingValue((current) => ({ ...current, note: event.target.value }))
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <div className="customer-row-title">{customer.name}</div>
+                        <div className="customer-row-meta">
+                          {t("customers.opportunityCount", { count: customer.opportunity_count || 0 })}
+                          {customer.note ? ` | ${customer.note}` : ""}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  <div className="master-actions">
+                    {editing ? (
+                      <>
+                        <button className="soft-button" type="button" onClick={() => handleSave(customer.id)} disabled={working}>
+                          <Save size={15} />
+                          {t("common.save")}
+                        </button>
+                        <button
+                          className="ghost-button"
+                          type="button"
+                          onClick={() => {
+                            setEditingId(null);
+                            setEditingValue({ name: "", note: "" });
+                          }}
+                        >
+                          <RefreshCcw size={15} />
+                          {t("common.cancel")}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          className="ghost-button"
+                          type="button"
+                          onClick={() => {
+                            setEditingId(customer.id);
+                            setEditingValue({ name: customer.name || "", note: customer.note || "" });
+                          }}
+                          disabled={working}
+                        >
+                          <PencilLine size={15} />
+                          {t("common.rename")}
+                        </button>
+                        <button
+                          className="ghost-button danger-button"
+                          type="button"
+                          onClick={() => handleDelete(customer.id)}
+                          disabled={working}
+                        >
+                          <Trash2 size={15} />
+                          {t("common.delete")}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            </div>
+          ) : (
+            <InlineState title={t("customers.empty")} body={t("customers.emptyBody")} compact />
+          )}
+        </Panel>
+
+        <div className="customer-detail-stack">
+          <Panel title={detail?.customer?.name || "Customer Revenue"} subtitle={detail?.customer?.note || "Revenue summary by linked forecast lines"}>
+            {detail ? (
+              <div className="revenue-summary-list">
+                {Object.entries(detail.monthly_rev_vnd || {}).slice(0, 12).map(([monthKey, amount]) => (
+                  <div key={monthKey} className="revenue-summary-row">
+                    <span>{monthKey}</span>
+                    <strong>{Number(amount || 0).toLocaleString("en-US")}</strong>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <InlineState title="No customer selected" body="Choose a customer to inspect revenue." compact />
+            )}
+          </Panel>
+          <Panel title="Customer Mindmap" subtitle="Open the full editor for account planning, relations, and AI expansion.">
+            {selectedId ? (
+              <MindmapPreviewCard
+                entityType="customer"
+                entityId={selectedId}
+                title="Customer mindmap"
+                to={`/customers/${selectedId}/mindmap`}
+              />
+            ) : (
+              <InlineState title="No customer selected" body="Choose a customer to open its mindmap." compact />
+            )}
           </Panel>
         </div>
-
-        <Panel title={t("dashboard.recentTitle")} subtitle={t("dashboard.recentSub")} actionLabel={t("dashboard.viewAll")}>
-          <TaskList
-            tasks={recentTasks}
-            emptyMessage={t("common.nothingHere")}
-            onTaskSelect={onEditTask}
-          />
-        </Panel>
-      </div>
-
-      <div ref={dueSoonRef}>
-        <Panel title={t("dashboard.dueSoonTitle")} subtitle={t("dashboard.dueSoonSub")}>
-          <TaskTable rows={dueSoonTasks} compact onTaskSelect={onEditTask} />
-        </Panel>
       </div>
     </section>
   );
@@ -678,9 +1176,11 @@ function DashboardView({ onNotice, onError, onEditTask, taskRefreshTick }) {
 
 function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPatch, taskRefreshTick }) {
   const { t } = useI18n();
+  const location = useLocation();
   const [opportunities, setOpportunities] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
+  const [forecastDetail, setForecastDetail] = useState(null);
   const [loadingList, setLoadingList] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState("");
@@ -691,12 +1191,23 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
   const [page, setPage] = useState(1);
   const [showOpportunityModal, setShowOpportunityModal] = useState(false);
   const [editingOpportunity, setEditingOpportunity] = useState(null);
+  const [opportunityFormDirty, setOpportunityFormDirty] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
+  const [taskFormDirty, setTaskFormDirty] = useState(false);
   const deferredOpportunitySearch = useDeferredValue(opportunitySearch);
+  const selectedQueryId = useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    const raw = params.get("selected");
+    if (!raw) {
+      return null;
+    }
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : null;
+  }, [location.search]);
 
   useEffect(() => {
-    loadOpportunities();
-  }, [taskRefreshTick]);
+    loadOpportunities(selectedQueryId || undefined);
+  }, [taskRefreshTick, selectedQueryId]);
 
   useEffect(() => {
     setPage(1);
@@ -714,6 +1225,7 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
         await loadDetail(nextId);
       } else {
         setDetail(null);
+        setForecastDetail(null);
       }
     } catch (err) {
       setError(err.message);
@@ -725,12 +1237,18 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
 
   async function loadDetail(opportunityId) {
     if (!opportunityId) {
+      setDetail(null);
+      setForecastDetail(null);
       return;
     }
     setLoadingDetail(true);
     try {
-      const payload = await api.getOpportunity(opportunityId);
+      const [payload, forecastPayload] = await Promise.all([
+        api.getOpportunity(opportunityId),
+        api.getForecastOpportunity(opportunityId),
+      ]);
       setDetail(payload);
+      setForecastDetail(forecastPayload);
       setError("");
     } catch (err) {
       setError(err.message);
@@ -749,13 +1267,16 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
     try {
       if (editingOpportunity?.id) {
         const payload = await api.updateOpportunity(editingOpportunity.id, formData);
+        setOpportunityFormDirty(false);
         setEditingOpportunity(null);
         setShowOpportunityModal(false);
         await loadOpportunities(payload.opportunity.id);
         onNotice(t("opportunities.updated"));
       } else {
         const payload = await api.createOpportunity(formData);
+        setOpportunityFormDirty(false);
         setShowOpportunityModal(false);
+        setEditingOpportunity(null);
         await loadOpportunities(payload.opportunity.id);
         onNotice(t("opportunities.created"));
       }
@@ -774,6 +1295,7 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
       if (selectedId === opportunityId) {
         setSelectedId(null);
         setDetail(null);
+        setForecastDetail(null);
       }
       await loadOpportunities(nextSelected || undefined);
       onNotice(t("opportunities.deleted"));
@@ -788,6 +1310,7 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
     }
     try {
       await api.createTask({ opportunity_id: selectedId, ...formData });
+      setTaskFormDirty(false);
       onNotice(t("task.created"));
       setShowTaskModal(false);
       await loadDetail(selectedId);
@@ -804,6 +1327,17 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
     } catch (err) {
       onError(err.message);
     }
+  }
+
+  function closeOpportunityModal() {
+    setOpportunityFormDirty(false);
+    setShowOpportunityModal(false);
+    setEditingOpportunity(null);
+  }
+
+  function closeTaskModal() {
+    setTaskFormDirty(false);
+    setShowTaskModal(false);
   }
 
   function applyTaskPatchLocally(taskId, patch) {
@@ -836,6 +1370,22 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
     onNotice(t("task.timelineUpdated"));
   }
 
+  async function handleDeleteTaskInline(task) {
+    if (!task?.id) {
+      return;
+    }
+    if (!window.confirm("Delete this task?")) {
+      return;
+    }
+    try {
+      await api.deleteTask(task.id);
+      await loadDetail(selectedId);
+      onNotice("Task deleted.");
+    } catch (err) {
+      onError(err.message);
+    }
+  }
+
   const filteredTasks = detail
     ? detail.tasks.filter((task) => {
         const matchesStage = stageFilter === "All Stages" || task.stage_name === stageFilter;
@@ -856,17 +1406,31 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
     if (!text) {
       return true;
     }
-    return [item.title, item.department_name, item.external_pic_name, item.pipeline_status]
+    return [item.title, item.customer_name, item.department_name, item.external_pic_name, item.pipeline_status]
       .filter(Boolean)
       .some((value) => value.toLowerCase().includes(text));
   });
-  const stageOptions = ["All Stages", ...(detail?.stages || []).map((stage) => stage.stage_name)];
-  const taskStatuses = ["All Statuses", ...(bootstrap?.task_statuses || [])];
-  const formStageNames = Array.from(
-    new Set([...(bootstrap?.priority_stages || []), ...(detail?.stages || []).map((stage) => stage.stage_name)]),
+  const stageOptions = useMemo(
+    () => ["All Stages", ...(detail?.stages || []).map((stage) => stage.stage_name)],
+    [detail?.stages],
   );
-  const formStageStatuses = Array.from(
-    new Set([...(bootstrap?.pipeline_statuses || []), ...(detail?.stages || []).map((stage) => stage.stage_status)]),
+  const taskStatuses = useMemo(
+    () => ["All Statuses", ...(bootstrap?.task_statuses || [])],
+    [bootstrap?.task_statuses],
+  );
+  const formStageNames = useMemo(
+    () =>
+      Array.from(
+        new Set([...(bootstrap?.priority_stages || []), ...(detail?.stages || []).map((stage) => stage.stage_name)]),
+      ),
+    [bootstrap?.priority_stages, detail?.stages],
+  );
+  const formStageStatuses = useMemo(
+    () =>
+      Array.from(
+        new Set([...(bootstrap?.pipeline_statuses || []), ...(detail?.stages || []).map((stage) => stage.stage_status)]),
+      ),
+    [bootstrap?.pipeline_statuses, detail?.stages],
   );
 
   return (
@@ -904,6 +1468,8 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
           <div className="rail-list">
             {loadingList ? (
               <PageSkeleton label={t("opportunities.loadingList")} compact />
+            ) : !filteredOpportunities.length ? (
+              <InlineState title={t("common.nothingHere")} body={t("opportunities.selectHint")} compact />
             ) : (
               filteredOpportunities.map((item) => (
                 <div
@@ -923,7 +1489,7 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
                   <div className="rail-copy">
                     <div className="rail-title">{item.title}</div>
                     <div className="rail-meta">
-                      {item.department_name || "General"} | {item.pipeline_status}
+                      {item.customer_name || item.department_name || "General"} | {item.pipeline_status}
                     </div>
                   </div>
                   <div className="rail-actions">
@@ -958,11 +1524,22 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
           </div>
         </aside>
         <div className="opportunity-main">
-          <section className="panel reveal tasks-panel">
+          <section className={`panel reveal tasks-panel ${mode === "schedule" ? "schedule-mode" : "table-mode"}`}>
             <div className="panel-header">
               <div>
                 <div className="panel-title">Project Tasks</div>
                 <div className="panel-subtitle">{activeOpportunity?.title || t("opportunities.selectHint")}</div>
+                {activeOpportunity?.expected_revenue || activeOpportunity?.target_start_time ? (
+                  <div className="panel-subtitle">
+                    {activeOpportunity?.expected_revenue
+                      ? `${t("opportunities.expectedRevenue")}: ${formatExpectedRevenue(activeOpportunity.expected_revenue)}`
+                      : ""}
+                    {activeOpportunity?.expected_revenue && activeOpportunity?.target_start_time ? " | " : ""}
+                    {activeOpportunity?.target_start_time
+                      ? `${t("opportunities.targetStartTime")}: ${formatFriendlyDate(activeOpportunity.target_start_time)}`
+                      : ""}
+                  </div>
+                ) : null}
               </div>
               <div className="segmented">
                 <button
@@ -1026,6 +1603,7 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
                   statuses={bootstrap?.task_statuses}
                   onTaskSelect={onEditTask}
                   onEditTask={onEditTask}
+                  onDeleteTask={handleDeleteTaskInline}
                 />
                 <div className="table-footer">
                   <span>
@@ -1059,36 +1637,56 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
               </div>
             )}
           </section>
+          {activeOpportunity ? (
+            <Panel title="Opportunity Mindmap" subtitle="Open the dedicated editor for planning, task trees, and AI-assisted expansion.">
+              <MindmapPreviewCard
+                entityType="opportunity"
+                entityId={selectedId}
+                title="Opportunity mindmap"
+                to={`/opportunities/${selectedId}/mindmap`}
+              />
+            </Panel>
+          ) : null}
         </div>
       </div>
 
       <Modal
         open={showOpportunityModal}
         title={editingOpportunity ? t("opportunities.edit") : t("opportunities.create")}
-        onClose={() => {
-          setShowOpportunityModal(false);
-          setEditingOpportunity(null);
-        }}
+        onClose={closeOpportunityModal}
+        dirty={opportunityFormDirty}
+        formId="opportunity-form"
       >
-        <OpportunityForm
-          bootstrap={bootstrap}
-          initialData={editingOpportunity}
-          onCancel={() => {
-            setShowOpportunityModal(false);
-            setEditingOpportunity(null);
-          }}
-          onSubmit={handleCreateOpportunity}
-        />
+        {({ requestClose }) => (
+          <OpportunityForm
+            formId="opportunity-form"
+            bootstrap={bootstrap}
+            initialData={editingOpportunity}
+            onDirtyChange={setOpportunityFormDirty}
+            onCancel={requestClose}
+            onSubmit={handleCreateOpportunity}
+          />
+        )}
       </Modal>
 
-      <Modal open={showTaskModal} title={t("task.form.create")} onClose={() => setShowTaskModal(false)}>
-        <TaskForm
-          bootstrap={bootstrap}
-          stageNames={formStageNames}
-          stageStatuses={formStageStatuses}
-          onCancel={() => setShowTaskModal(false)}
-          onSubmit={handleSubmitTask}
-        />
+      <Modal
+        open={showTaskModal}
+        title={t("task.form.create")}
+        onClose={closeTaskModal}
+        dirty={taskFormDirty}
+        formId="task-create-form"
+      >
+        {({ requestClose }) => (
+          <TaskForm
+            formId="task-create-form"
+            bootstrap={bootstrap}
+            stageNames={formStageNames}
+            stageStatuses={formStageStatuses}
+            onDirtyChange={setTaskFormDirty}
+            onCancel={requestClose}
+            onSubmit={handleSubmitTask}
+          />
+        )}
       </Modal>
     </section>
   );
@@ -1304,6 +1902,8 @@ function SettingsView({ bootstrap, onNotice, onError, onBootstrapChange }) {
   const { t } = useI18n();
   const [masterData, setMasterData] = useState(null);
   const [users, setUsers] = useState([]);
+  const [aiSettings, setAiSettings] = useState(bootstrap?.ai_settings || null);
+  const [systemSettings, setSystemSettings] = useState(bootstrap?.system_settings || null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -1334,6 +1934,17 @@ function SettingsView({ bootstrap, onNotice, onError, onBootstrapChange }) {
     };
   }, []);
 
+  const visibleMasterData = useMemo(() => {
+    if (!masterData) {
+      return null;
+    }
+    return Object.fromEntries(
+      Object.entries(masterData).map(([category, items]) => [category, (items || []).filter((item) => item.is_active !== false)]),
+    );
+  }, [masterData]);
+
+  const visibleUsers = useMemo(() => users.filter((user) => user.is_active !== false), [users]);
+
   async function syncMasterData(nextData, message) {
     setMasterData((current) => (typeof nextData === "function" ? nextData(current) : nextData));
     await onBootstrapChange({ silent: true });
@@ -1344,6 +1955,16 @@ function SettingsView({ bootstrap, onNotice, onError, onBootstrapChange }) {
     setUsers((current) => (typeof nextData === "function" ? nextData(current) : nextData));
     await onBootstrapChange({ silent: true });
     onNotice(message);
+  }
+
+  async function handleForecastImported(result) {
+    const [masterPayload, usersPayload] = await Promise.all([api.getMasterData(), api.getUsers()]);
+    setMasterData(masterPayload);
+    setUsers(usersPayload);
+    await onBootstrapChange({ silent: true });
+    onNotice(
+      `Đã thay thế workspace: ${result.customers_created || 0} khách hàng, ${result.opportunities_created || 0} cơ hội, ${result.created_count || 0} dòng forecast.`,
+    );
   }
 
   return (
@@ -1369,13 +1990,38 @@ function SettingsView({ bootstrap, onNotice, onError, onBootstrapChange }) {
               title={t(category.titleKey)}
               subtitle={t(category.subtitleKey)}
               category={category.key}
-              items={masterData?.[category.key] || []}
+              items={visibleMasterData?.[category.key] || []}
               onChange={syncMasterData}
               onError={onError}
             />
           ))
         )}
-        <UserMasterPanel items={users} onChange={syncUsers} onError={onError} />
+        <UserMasterPanel items={visibleUsers} onChange={syncUsers} onError={onError} />
+        <Panel title="Forecast Import" subtitle="Preview workbook thật rồi thay thế toàn bộ workspace bằng dữ liệu từ một sheet member">
+          <ForecastImportPanel onImported={handleForecastImported} />
+        </Panel>
+        <Panel title="System Settings" subtitle="Chuẩn hóa tỉ giá mặc định để quy đổi JPY và VND trong toàn app">
+          <SystemSettingsPanel
+            initialValue={systemSettings || bootstrap?.system_settings}
+            onSaved={async (nextSettings) => {
+              setSystemSettings(nextSettings);
+              await onBootstrapChange({ silent: true });
+              onNotice("System settings updated.");
+            }}
+            onError={onError}
+          />
+        </Panel>
+        <Panel title="AI Services" subtitle="Chọn dịch vụ AI đang dùng, cấu hình API key và model tương ứng ngay tại một chỗ">
+          <AISettingsPanel
+            initialValue={aiSettings || bootstrap?.ai_settings}
+            onSaved={async (nextSettings) => {
+              setAiSettings(nextSettings);
+              await onBootstrapChange({ silent: true });
+              onNotice("AI services updated.");
+            }}
+            onError={onError}
+          />
+        </Panel>
       </div>
     </section>
   );
@@ -1450,14 +2096,14 @@ function MasterDataPanel({ title, subtitle, category, items, onChange, onError }
         {items.map((item) => {
           const editing = editingId === item.id;
           return (
-            <div key={item.id} className={`master-row${!item.is_active ? " inactive" : ""}`}>
+            <div key={item.id} className="master-row">
               <div className="master-value-cell">
                 {editing ? (
                   <input value={editingValue} onChange={(event) => setEditingValue(event.target.value)} />
                 ) : (
                   <>
                     <strong>{item.value}</strong>
-                    <span>{item.is_active ? t("common.active") : t("common.inactive")}</span>
+                    <span>{t("common.active")}</span>
                   </>
                 )}
               </div>
@@ -1498,7 +2144,7 @@ function MasterDataPanel({ title, subtitle, category, items, onChange, onError }
                     className="ghost-button danger-button"
                     type="button"
                     onClick={() => handleDeactivate(item.id)}
-                    disabled={working || !item.is_active}
+                    disabled={working}
                   >
                     <Power size={15} />
                     {t("common.delete")}
@@ -1582,7 +2228,7 @@ function UserMasterPanel({ items, onChange, onError }) {
         {items.map((user) => {
           const editing = editingId === user.id;
           return (
-            <div key={user.id} className={`master-row${!user.is_active ? " inactive" : ""}`}>
+            <div key={user.id} className="master-row">
               <div className="master-value-cell user-master-cell">
                 <div className="user-master-avatar">
                   <Avatar name={user.display_name} />
@@ -1593,7 +2239,7 @@ function UserMasterPanel({ items, onChange, onError }) {
                   ) : (
                     <>
                       <strong>{user.display_name}</strong>
-                      <span>{user.email || (user.is_active ? t("common.active") : t("common.inactive"))}</span>
+                      <span>{user.email || t("common.active")}</span>
                     </>
                   )}
                 </div>
@@ -1635,7 +2281,7 @@ function UserMasterPanel({ items, onChange, onError }) {
                     className="ghost-button danger-button"
                     type="button"
                     onClick={() => handleDeactivate(user.id)}
-                    disabled={working || !user.is_active}
+                    disabled={working}
                   >
                     <Power size={15} />
                     {t("common.delete")}
@@ -1650,13 +2296,254 @@ function UserMasterPanel({ items, onChange, onError }) {
   );
 }
 
+function AISettingsPanel({ initialValue, onSaved, onError }) {
+  const [form, setForm] = useState({
+    ai_enabled: Boolean(initialValue?.ai_enabled),
+    ai_provider: initialValue?.ai_provider || "gemini",
+    openai_api_key: "",
+    gemini_api_key: "",
+    openai_reasoning_level: initialValue?.openai_reasoning_level || "medium",
+    openai_planning_model: initialValue?.openai_planning_model || OPENAI_PLANNING_MODELS[0],
+    openai_text_model: initialValue?.openai_text_model || OPENAI_TEXT_MODELS[0],
+    gemini_planning_model: initialValue?.gemini_planning_model || GEMINI_PLANNING_MODELS[0],
+    gemini_text_model: initialValue?.gemini_text_model || GEMINI_TEXT_MODELS[0],
+  });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setForm({
+      ai_enabled: Boolean(initialValue?.ai_enabled),
+      ai_provider: initialValue?.ai_provider || "gemini",
+      openai_api_key: "",
+      gemini_api_key: "",
+      openai_reasoning_level: initialValue?.openai_reasoning_level || "medium",
+      openai_planning_model: initialValue?.openai_planning_model || OPENAI_PLANNING_MODELS[0],
+      openai_text_model: initialValue?.openai_text_model || OPENAI_TEXT_MODELS[0],
+      gemini_planning_model: initialValue?.gemini_planning_model || GEMINI_PLANNING_MODELS[0],
+      gemini_text_model: initialValue?.gemini_text_model || GEMINI_TEXT_MODELS[0],
+    });
+  }, [initialValue]);
+
+  function updateField(key, value) {
+    setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  async function handleSave(event) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const payload = await api.updateAiSettings(form);
+      await onSaved(payload);
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const activeProviderMissingKey =
+    form.ai_provider === "openai" ? !initialValue?.has_openai_api_key && !form.openai_api_key.trim() : !initialValue?.has_gemini_api_key && !form.gemini_api_key.trim();
+
+  return (
+    <form className="form-grid compact-form" onSubmit={handleSave}>
+      <Field label="AI enabled">
+        <select value={form.ai_enabled ? "1" : "0"} onChange={(event) => updateField("ai_enabled", event.target.value === "1")}>
+          <option value="1">Enabled</option>
+          <option value="0">Disabled</option>
+        </select>
+      </Field>
+      <Field label="How it works" full>
+        <div className="inline-note">Choose one active service with the radio button. Every AI feature in the app will use that service and its models.</div>
+      </Field>
+      <div className="ai-services-stack full">
+        <section className={`ai-service-card${form.ai_provider === "openai" ? " is-active" : ""}`}>
+          <div className="ai-service-card-header">
+            <label className="ai-service-radio">
+              <input
+                type="radio"
+                name="ai-provider"
+                value="openai"
+                checked={form.ai_provider === "openai"}
+                onChange={(event) => updateField("ai_provider", event.target.value)}
+              />
+              <div className="ai-service-copy">
+                <strong>OpenAI</strong>
+                <span>Use OpenAI for every AI action in the app.</span>
+              </div>
+            </label>
+            <span className={`ai-service-status ${initialValue?.has_openai_api_key ? "configured" : "missing"}`}>
+              {initialValue?.has_openai_api_key ? initialValue?.openai_api_key_masked || "Configured" : "Missing API key"}
+            </span>
+          </div>
+          <div className="form-grid compact-form ai-service-fields">
+            <Field label="OpenAI API key" full>
+              <input
+                type="password"
+                value={form.openai_api_key}
+                placeholder={initialValue?.has_openai_api_key ? initialValue.openai_api_key_masked || "Configured" : "sk-..."}
+                onChange={(event) => updateField("openai_api_key", event.target.value)}
+              />
+            </Field>
+            <Field label="Planning model">
+              <select value={form.openai_planning_model} onChange={(event) => updateField("openai_planning_model", event.target.value)}>
+                {OPENAI_PLANNING_MODELS.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Text model">
+              <select value={form.openai_text_model} onChange={(event) => updateField("openai_text_model", event.target.value)}>
+                {OPENAI_TEXT_MODELS.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Reasoning">
+              <select value={form.openai_reasoning_level} onChange={(event) => updateField("openai_reasoning_level", event.target.value)}>
+                <option value="low">low</option>
+                <option value="medium">medium</option>
+                <option value="high">high</option>
+              </select>
+            </Field>
+            <Field label="Used for" full>
+              <div className="inline-note">Planning model powers Smart create and Convert to tasks. Text model powers Expand, Polish, Summarize, and related text actions.</div>
+            </Field>
+          </div>
+        </section>
+
+        <section className={`ai-service-card${form.ai_provider === "gemini" ? " is-active" : ""}`}>
+          <div className="ai-service-card-header">
+            <label className="ai-service-radio">
+              <input
+                type="radio"
+                name="ai-provider"
+                value="gemini"
+                checked={form.ai_provider === "gemini"}
+                onChange={(event) => updateField("ai_provider", event.target.value)}
+              />
+              <div className="ai-service-copy">
+                <strong>Gemini</strong>
+                <span>Use Gemini for every AI action in the app.</span>
+              </div>
+            </label>
+            <span className={`ai-service-status ${initialValue?.has_gemini_api_key ? "configured" : "missing"}`}>
+              {initialValue?.has_gemini_api_key ? initialValue?.gemini_api_key_masked || "Configured" : "Missing API key"}
+            </span>
+          </div>
+          <div className="form-grid compact-form ai-service-fields">
+            <Field label="Gemini API key" full>
+              <input
+                type="password"
+                value={form.gemini_api_key}
+                placeholder={initialValue?.has_gemini_api_key ? initialValue.gemini_api_key_masked || "Configured" : "AIza..."}
+                onChange={(event) => updateField("gemini_api_key", event.target.value)}
+              />
+            </Field>
+            <Field label="Planning model">
+              <select value={form.gemini_planning_model} onChange={(event) => updateField("gemini_planning_model", event.target.value)}>
+                {GEMINI_PLANNING_MODELS.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Text model">
+              <select value={form.gemini_text_model} onChange={(event) => updateField("gemini_text_model", event.target.value)}>
+                {GEMINI_TEXT_MODELS.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Used for" full>
+              <div className="inline-note">Planning model powers Smart create and Convert to tasks. Text model powers Expand, Polish, Summarize, and related text actions.</div>
+            </Field>
+          </div>
+        </section>
+      </div>
+      {form.ai_enabled && activeProviderMissingKey ? (
+        <div className="inline-error full">The active AI service is missing an API key. Add the key or switch the radio button to the configured service before using AI.</div>
+      ) : null}
+      <div className="form-actions full">
+        <button className="primary-button" type="submit" disabled={saving}>
+          <Save size={15} />
+          Save AI services
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function SystemSettingsPanel({ initialValue, onSaved, onError }) {
+  const [form, setForm] = useState({
+    jpy_vnd_rate: safeExchangeRate(initialValue?.jpy_vnd_rate || DEFAULT_JPY_VND_RATE),
+  });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setForm({
+      jpy_vnd_rate: safeExchangeRate(initialValue?.jpy_vnd_rate || DEFAULT_JPY_VND_RATE),
+    });
+  }, [initialValue]);
+
+  async function handleSave(event) {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const payload = await api.updateSystemSettings({
+        jpy_vnd_rate: safeExchangeRate(form.jpy_vnd_rate),
+      });
+      await onSaved(payload);
+    } catch (err) {
+      onError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="form-grid compact-form" onSubmit={handleSave}>
+      <Field label="JPY -> VND rate">
+        <input
+          type="number"
+          min="0.01"
+          step="0.01"
+          value={form.jpy_vnd_rate}
+          onChange={(event) => setForm({ jpy_vnd_rate: event.target.value })}
+        />
+      </Field>
+      <Field label="Default rule" full>
+        <div className="inline-note">Every 1 JPY will be converted using this rate. Default: 165 VND.</div>
+      </Field>
+      <div className="form-actions full">
+        <button className="primary-button" type="submit" disabled={saving}>
+          <Save size={15} />
+          Save system settings
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function Panel({ title, subtitle, actionLabel, children }) {
+  const resolvedSubtitle =
+    title === "System Settings"
+      ? "Set the default JPY to VND exchange rate used across the app."
+      : title === "AI Services"
+        ? "Choose the active AI service, then configure its API key and models in one place."
+        : subtitle;
   return (
     <section className="panel reveal">
       <div className="panel-header">
         <div>
           <div className="panel-title">{title}</div>
-          {subtitle ? <div className="panel-subtitle">{subtitle}</div> : null}
+          {resolvedSubtitle ? <div className="panel-subtitle">{resolvedSubtitle}</div> : null}
         </div>
         {actionLabel ? <button className="ghost-button" type="button">{actionLabel}</button> : null}
       </div>
@@ -1753,13 +2640,52 @@ function TaskList({ tasks, emptyMessage, onTaskSelect }) {
   );
 }
 
-function TaskTable({ rows, statuses = [], onStatusChange, compact = false, onTaskSelect, onEditTask }) {
+function OpportunityMiniList({ items, emptyMessage, onSelect }) {
+  if (!items?.length) {
+    return <InlineState title="Nothing here" body={emptyMessage} compact />;
+  }
+  return (
+    <div className="task-list opportunity-mini-list">
+      {items.map((item) => (
+        <div
+          key={item.id}
+          className={`task-list-item${onSelect ? " clickable" : ""}`}
+          onClick={onSelect ? () => onSelect(item) : undefined}
+          onKeyDown={
+            onSelect
+              ? (event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onSelect(item);
+                  }
+                }
+              : undefined
+          }
+          role={onSelect ? "button" : undefined}
+          tabIndex={onSelect ? 0 : undefined}
+        >
+          <div>
+            <strong>{item.title}</strong>
+            <p>{item.customer_name || item.department_name || "-"}</p>
+          </div>
+          <div className="task-list-actions">
+            <div className="health-pill on-track">{item.pipeline_status || "-"}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TaskTable({ rows, statuses = [], onStatusChange, compact = false, onTaskSelect, onEditTask, onDeleteTask }) {
   const { t } = useI18n();
   if (!rows?.length) {
     return <InlineState title={t("common.noTasksFound")} body={t("common.noTasksFoundBody")} compact />;
   }
   return (
-    <div className={`task-table${compact ? " compact" : ""}${onEditTask || onTaskSelect ? " with-actions" : ""}`}>
+    <div
+      className={`task-table${compact ? " compact" : ""}${onEditTask || onTaskSelect || onDeleteTask ? " with-actions" : ""}`}
+    >
       <div className="task-table-head">
         <span>{t("task.table.name")}</span>
         <span>{t("task.table.assignee")}</span>
@@ -1768,7 +2694,7 @@ function TaskTable({ rows, statuses = [], onStatusChange, compact = false, onTas
         <span>{t("task.table.priority")}</span>
         <span>{t("task.table.status")}</span>
         <span>{t("task.table.endDate")}</span>
-        {onEditTask || onTaskSelect ? <span /> : null}
+        {onEditTask || onTaskSelect || onDeleteTask ? <span /> : null}
       </div>
       {rows.map((task) => (
         <div
@@ -1819,19 +2745,35 @@ function TaskTable({ rows, statuses = [], onStatusChange, compact = false, onTas
             )}
           </div>
           <div>{formatFriendlyDate(task.end_date || task.deadline)}</div>
-          {onEditTask || onTaskSelect ? (
+          {onEditTask || onTaskSelect || onDeleteTask ? (
             <div className="task-row-actions">
-              <button
-                className="icon-button tiny-icon-button"
-                type="button"
-                aria-label="Edit task"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  (onEditTask || onTaskSelect)?.(task);
-                }}
-              >
-                <PencilLine size={14} />
-              </button>
+              {onEditTask || onTaskSelect ? (
+                <button
+                  className="icon-button tiny-icon-button"
+                  type="button"
+                  aria-label="Edit task"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    (onEditTask || onTaskSelect)?.(task);
+                  }}
+                >
+                  <PencilLine size={14} />
+                </button>
+              ) : null}
+              {onDeleteTask ? (
+                <button
+                  className="icon-button tiny-icon-button danger-tiny-button"
+                  type="button"
+                  aria-label="Delete task"
+                  title="Delete task"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDeleteTask(task);
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -1864,7 +2806,13 @@ function TimelineView({ timeline, onBarClick, onRangeCommit }) {
               style={{ width: `${month.widthPct}%` }}
             >
               <strong>{month.label}</strong>
-              <span>{month.range}</span>
+              <div className="timeline-month-weeks">
+                {month.weeks.map((week) => (
+                  <div key={week.key} className="timeline-week">
+                    <span>{week.label}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           ))}
         </div>
@@ -1882,7 +2830,7 @@ function TimelineView({ timeline, onBarClick, onRangeCommit }) {
             {timeline.boundaries.map((boundary) => (
               <span
                 key={boundary.key}
-                className="timeline-boundary"
+                className={`timeline-boundary${boundary.tone ? ` ${boundary.tone}` : ""}`}
                 style={{ left: `${boundary.pct}%` }}
                 aria-hidden="true"
               />
@@ -1904,15 +2852,15 @@ function TimelineView({ timeline, onBarClick, onRangeCommit }) {
 function TimelineBar({ row, baseDate, finishDate, onBarClick, onRangeCommit }) {
   const trackRef = useRef(null);
   const dragStateRef = useRef(null);
-  const draftRef = useRef({ startPct: row.startPct, widthPct: row.widthPct });
+  const draftRef = useRef(buildDraftFromRow(row));
   const suppressClickRef = useRef(false);
-  const [draft, setDraft] = useState({ startPct: row.startPct, widthPct: row.widthPct });
+  const [draft, setDraft] = useState(buildDraftFromRow(row));
 
   useEffect(() => {
-    const nextDraft = { startPct: row.startPct, widthPct: row.widthPct };
+    const nextDraft = buildDraftFromRow(row);
     draftRef.current = nextDraft;
     setDraft(nextDraft);
-  }, [row.startPct, row.widthPct]);
+  }, [row.startSlot, row.endSlot, row.startPct, row.widthPct, row.slotPct]);
 
   useEffect(() => {
     return () => {
@@ -1925,49 +2873,72 @@ function TimelineBar({ row, baseDate, finishDate, onBarClick, onRangeCommit }) {
   function beginResize(edge, event) {
     event.preventDefault();
     event.stopPropagation();
-    const trackWidth = trackRef.current?.parentElement?.getBoundingClientRect().width || 1;
-    const origin = { startPct: draft.startPct, widthPct: draft.widthPct };
-    const minWidth = 7;
+    const trackRect = trackRef.current?.closest(".timeline-track")?.getBoundingClientRect();
+    const trackWidth = trackRect?.width || 1;
+    const origin = { ...draftRef.current };
+    const timelineStart = parseDate(baseDate);
+    const timelineEnd = parseDate(finishDate);
+    const totalSlots = timelineStart && timelineEnd ? inclusiveDaySpan(timelineStart, timelineEnd) : Math.max(1, Math.round(100 / row.slotPct));
+    const slotWidth = trackWidth / totalSlots;
+    const trackLeft = trackRect?.left || 0;
+    const originBoundaryPx =
+      edge === "left"
+        ? trackLeft + origin.startSlot * slotWidth
+        : trackLeft + (origin.endSlot + 1) * slotWidth;
+    const pointerAnchorOffsetPx = event.clientX - originBoundaryPx;
     let hasMoved = false;
 
+    const computeDraftAtClientX = (clientX) => {
+      const adjustedBoundaryPx = clientX - pointerAnchorOffsetPx;
+      const boundarySlotsRaw = (adjustedBoundaryPx - trackLeft) / slotWidth;
+      if (edge === "left") {
+        const nextStartSlot = clamp(Math.round(boundarySlotsRaw), 0, origin.endSlot);
+        return {
+          draft: buildDraftFromSlots(nextStartSlot, origin.endSlot, row.slotPct),
+          deltaPx: clientX - event.clientX,
+          boundarySlotsRaw,
+          snappedSlot: nextStartSlot,
+        };
+      }
+      const nextEndSlot = clamp(Math.round(boundarySlotsRaw) - 1, origin.startSlot, totalSlots - 1);
+      return {
+        draft: buildDraftFromSlots(origin.startSlot, nextEndSlot, row.slotPct),
+        deltaPx: clientX - event.clientX,
+        boundarySlotsRaw,
+        snappedSlot: nextEndSlot,
+      };
+    };
+
     const handleMove = (moveEvent) => {
-      const deltaPct = ((moveEvent.clientX - event.clientX) / trackWidth) * 100;
       if (Math.abs(moveEvent.clientX - event.clientX) > 2) {
         hasMoved = true;
       }
-      if (edge === "left") {
-        const nextStart = clamp(origin.startPct + deltaPct, 0, origin.startPct + origin.widthPct - minWidth);
-        const nextWidth = origin.widthPct + (origin.startPct - nextStart);
-        const nextDraft = { startPct: nextStart, widthPct: nextWidth };
-        draftRef.current = nextDraft;
-        setDraft(nextDraft);
-      } else {
-        const nextWidth = clamp(origin.widthPct + deltaPct, minWidth, 100 - origin.startPct);
-        const nextDraft = { startPct: origin.startPct, widthPct: nextWidth };
-        draftRef.current = nextDraft;
-        setDraft(nextDraft);
-      }
+      const nextResult = computeDraftAtClientX(moveEvent.clientX);
+      draftRef.current = nextResult.draft;
+      setDraft(nextResult.draft);
     };
 
-    const handleUp = async () => {
+    const handleUp = async (upEvent) => {
       window.removeEventListener("mousemove", handleMove);
       window.removeEventListener("mouseup", handleUp);
       dragStateRef.current = null;
+      const lastDraft = draftRef.current;
+      setDraft(lastDraft);
       if (hasMoved) {
         suppressClickRef.current = true;
         window.setTimeout(() => {
           suppressClickRef.current = false;
         }, 180);
       }
-      const finalDraft = draftRef.current;
-      const startDate = percentToTimelineStartDate(baseDate, finishDate, finalDraft.startPct);
-      const endDate = percentToTimelineEndDate(baseDate, finishDate, finalDraft.startPct + finalDraft.widthPct);
+      const finalDraft = lastDraft;
+      const { startDate, endDate } = draftSlotsToTimelineRange(baseDate, finishDate, finalDraft);
       if (startDate !== formatDateInput(row.startDate) || endDate !== formatDateInput(row.endDate)) {
         try {
           await onRangeCommit?.(row.task, { start_date: startDate, end_date: endDate, deadline: endDate });
         } catch {
-          draftRef.current = { startPct: row.startPct, widthPct: row.widthPct };
-          setDraft({ startPct: row.startPct, widthPct: row.widthPct });
+          const resetDraft = buildDraftFromRow(row);
+          draftRef.current = resetDraft;
+          setDraft(resetDraft);
         }
       }
     };
@@ -1996,99 +2967,568 @@ function TimelineBar({ row, baseDate, finishDate, onBarClick, onRangeCommit }) {
       }}
     >
       <span className="timeline-handle left" onMouseDown={(event) => beginResize("left", event)} />
-      <span>{row.caption}</span>
-      <span>{row.progress}%</span>
+      <span className="timeline-pill-text" title={row.fullCaption}>
+        {row.caption}
+      </span>
       <span className="timeline-handle right" onMouseDown={(event) => beginResize("right", event)} />
     </button>
   );
 }
 
-function OpportunityForm({ bootstrap, initialData, onCancel, onSubmit }) {
+function buildDraftFromRow(row) {
+  const startSlot = Number.isFinite(row.startSlot) ? row.startSlot : Math.round(row.startPct / row.slotPct);
+  const endSlot = Number.isFinite(row.endSlot)
+    ? row.endSlot
+    : startSlot + Math.max(1, Math.round(row.widthPct / row.slotPct)) - 1;
+  return buildDraftFromSlots(startSlot, endSlot, row.slotPct);
+}
+
+function buildDraftFromSlots(startSlot, endSlot, slotPct) {
+  return {
+    startSlot,
+    endSlot,
+    startPct: startSlot * slotPct,
+    widthPct: (endSlot - startSlot + 1) * slotPct,
+  };
+}
+
+function createEmptyStakeholder() {
+  return {
+    id: null,
+    person_name: "",
+    stakeholder_type: STAKEHOLDER_TYPES[0],
+    party_type: STAKEHOLDER_PARTIES[0],
+    role_title: "",
+    responsibility: "",
+    involvement_stage: "",
+    action_deadline: "",
+    note: "",
+  };
+}
+
+function OpportunityForm({ bootstrap, initialData, onCancel, onSubmit, onDirtyChange, formId = "opportunity-form" }) {
   const { t } = useI18n();
-  const [form, setForm] = useState({
-    title: initialData?.title || "",
-    department_name: initialData?.department_name || "",
-    external_pic_name: initialData?.external_pic_name || "",
-    pipeline_status: initialData?.pipeline_status || bootstrap?.pipeline_statuses?.[0] || "",
-    priority_stage: initialData?.priority_stage || bootstrap?.priority_stages?.[0] || "",
-    detail: initialData?.detail || "",
-  });
+  const [form, setForm] = useState(buildOpportunityFormState(initialData, bootstrap));
   const [submitting, setSubmitting] = useState(false);
+  const [activeTab, setActiveTab] = useState("overview");
+  const initialSnapshotRef = useRef(JSON.stringify(buildOpportunityFormState(initialData, bootstrap)));
 
   useEffect(() => {
-    setForm({
-      title: initialData?.title || "",
-      department_name: initialData?.department_name || "",
-      external_pic_name: initialData?.external_pic_name || "",
-      pipeline_status: initialData?.pipeline_status || bootstrap?.pipeline_statuses?.[0] || "",
-      priority_stage: initialData?.priority_stage || bootstrap?.priority_stages?.[0] || "",
-      detail: initialData?.detail || "",
+    const nextForm = buildOpportunityFormState(initialData, bootstrap);
+    initialSnapshotRef.current = JSON.stringify(nextForm);
+    setForm(nextForm);
+    setActiveTab("overview");
+    onDirtyChange?.(false);
+  }, [initialData, bootstrap, onDirtyChange]);
+
+  useEffect(() => {
+    onDirtyChange?.(JSON.stringify(form) !== initialSnapshotRef.current);
+  }, [form, onDirtyChange]);
+
+  function updateMoneyField(baseKey, nextValue) {
+    setForm((current) => {
+      const currency = normalizeMoneyCurrency(current.money_currency);
+      const numericValue = roundMoneyNumber(nextValue);
+      const nextJpy = currency === "JPY" ? numericValue : convertMoneyAmount(numericValue, "VND", "JPY", current.exchange_rate_jpy_vnd);
+      const nextVnd = currency === "VND" ? numericValue : convertMoneyAmount(numericValue, "JPY", "VND", current.exchange_rate_jpy_vnd);
+      return {
+        ...current,
+        [`${baseKey}_jpy`]: nextJpy,
+        [`${baseKey}_vnd`]: nextVnd,
+      };
     });
-  }, [initialData, bootstrap]);
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
     setSubmitting(true);
     try {
-      await onSubmit(form);
+      await onSubmit({
+        customer_id: form.customer_id ? Number(form.customer_id) : null,
+        title: form.title,
+        department_name: form.department_name,
+        external_pic_name: form.external_pic_name,
+        pipeline_status: form.pipeline_status,
+        priority_stage: form.priority_stage,
+        money_currency: normalizeMoneyCurrency(form.money_currency),
+        exchange_rate_jpy_vnd: safeExchangeRate(form.exchange_rate_jpy_vnd),
+        expected_revenue: formatMoneyValueForPayload(getOpportunityMoneyValue(form, "expected_revenue"), form.money_currency),
+        expected_revenue_jpy: roundMoneyNumber(form.expected_revenue_jpy),
+        expected_revenue_vnd: roundMoneyNumber(form.expected_revenue_vnd),
+        target_start_time: form.target_start_time,
+        forecast_certainty: form.forecast_certainty,
+        contract_signing_date: form.contract_signing_date,
+        target_contract_month: form.target_contract_month,
+        expected_revenue_onsite: getOpportunityMoneyValue(form, "expected_revenue_onsite"),
+        expected_revenue_onsite_jpy: roundMoneyNumber(form.expected_revenue_onsite_jpy),
+        expected_revenue_onsite_vnd: roundMoneyNumber(form.expected_revenue_onsite_vnd),
+        expected_revenue_offshore: getOpportunityMoneyValue(form, "expected_revenue_offshore"),
+        expected_revenue_offshore_jpy: roundMoneyNumber(form.expected_revenue_offshore_jpy),
+        expected_revenue_offshore_vnd: roundMoneyNumber(form.expected_revenue_offshore_vnd),
+        actual_revenue_onsite: getOpportunityMoneyValue(form, "actual_revenue_onsite"),
+        actual_revenue_onsite_jpy: roundMoneyNumber(form.actual_revenue_onsite_jpy),
+        actual_revenue_onsite_vnd: roundMoneyNumber(form.actual_revenue_onsite_vnd),
+        actual_revenue_offshore: getOpportunityMoneyValue(form, "actual_revenue_offshore"),
+        actual_revenue_offshore_jpy: roundMoneyNumber(form.actual_revenue_offshore_jpy),
+        actual_revenue_offshore_vnd: roundMoneyNumber(form.actual_revenue_offshore_vnd),
+        forecast_note: form.forecast_note,
+        planning_target_revenue: formatMoneyValueForPayload(getOpportunityMoneyValue(form, "planning_target_revenue"), form.money_currency),
+        planning_target_revenue_jpy: roundMoneyNumber(form.planning_target_revenue_jpy),
+        planning_target_revenue_vnd: roundMoneyNumber(form.planning_target_revenue_vnd),
+        planning_target_quarter: form.planning_target_quarter,
+        planning_fiscal_year: form.planning_fiscal_year,
+        planning_target_start_date: form.planning_target_start_date,
+        planning_target_end_date: form.planning_target_end_date,
+        contract_lead_time_days: form.contract_lead_time_days ? Number(form.contract_lead_time_days) : 0,
+        delivery_prep_days: form.delivery_prep_days ? Number(form.delivery_prep_days) : 0,
+        onsite_unit_price: getOpportunityMoneyValue(form, "onsite_unit_price"),
+        onsite_unit_price_jpy: roundMoneyNumber(form.onsite_unit_price_jpy),
+        onsite_unit_price_vnd: roundMoneyNumber(form.onsite_unit_price_vnd),
+        offshore_unit_price: getOpportunityMoneyValue(form, "offshore_unit_price"),
+        offshore_unit_price_jpy: roundMoneyNumber(form.offshore_unit_price_jpy),
+        offshore_unit_price_vnd: roundMoneyNumber(form.offshore_unit_price_vnd),
+        sales_model_preference: form.sales_model_preference,
+        customer_need_type: form.customer_need_type,
+        delivery_mode: form.delivery_mode,
+        planning_assumptions: form.planning_assumptions,
+        planning_questions: form.planning_questions,
+        detail: form.detail,
+        stakeholders: (form.stakeholders || [])
+          .map((item) => ({
+            ...(item.id ? { id: item.id } : {}),
+            person_name: item.person_name,
+            stakeholder_type: item.stakeholder_type,
+            party_type: item.party_type,
+            role_title: item.role_title,
+            responsibility: item.responsibility,
+            involvement_stage: item.involvement_stage,
+            action_deadline: item.action_deadline,
+            note: item.note,
+          }))
+          .filter(
+            (item) =>
+              item.person_name ||
+              item.role_title ||
+              item.responsibility ||
+              item.involvement_stage ||
+              item.note,
+          ),
+      });
     } finally {
       setSubmitting(false);
     }
   }
 
+  function updateStakeholder(index, patch) {
+    setForm((current) => ({
+      ...current,
+      stakeholders: (current.stakeholders || []).map((item, itemIndex) =>
+        itemIndex === index ? { ...item, ...patch } : item,
+      ),
+    }));
+  }
+
+  function addStakeholder() {
+    setForm((current) => ({
+      ...current,
+      stakeholders: [...(current.stakeholders || []), createEmptyStakeholder()],
+    }));
+  }
+
+  function removeStakeholder(index) {
+    setForm((current) => ({
+      ...current,
+      stakeholders: (current.stakeholders || []).filter((_, itemIndex) => itemIndex !== index),
+    }));
+  }
+
   return (
-    <form className="form-grid" onSubmit={handleSubmit}>
-      <Field label={t("opportunities.formTitle")}>
-        <input
-          required
-          value={form.title}
-          onChange={(event) => setForm({ ...form, title: event.target.value })}
-        />
-      </Field>
-      <Field label={t("opportunities.department")}>
-        <input
-          value={form.department_name}
-          onChange={(event) => setForm({ ...form, department_name: event.target.value })}
-        />
-      </Field>
-      <Field label={t("opportunities.externalPic")}>
-        <input
-          value={form.external_pic_name}
-          onChange={(event) => setForm({ ...form, external_pic_name: event.target.value })}
-        />
-      </Field>
-      <Field label={t("opportunities.pipeline")}>
-        <select
-          value={form.pipeline_status}
-          onChange={(event) => setForm({ ...form, pipeline_status: event.target.value })}
-        >
-          {(bootstrap?.pipeline_statuses || []).map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label={t("opportunities.priorityStage")}>
-        <select
-          value={form.priority_stage}
-          onChange={(event) => setForm({ ...form, priority_stage: event.target.value })}
-        >
-          {(bootstrap?.priority_stages || []).map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label={t("opportunities.detail")} full>
-        <textarea
-          rows="4"
-          value={form.detail}
-          onChange={(event) => setForm({ ...form, detail: event.target.value })}
-        />
-      </Field>
-      <FormActions submitting={submitting} onCancel={onCancel} />
+    <form id={formId} className="opportunity-form" onSubmit={handleSubmit}>
+      <div className="opportunity-form-tabs">
+        <div className="segmented opportunity-tabbar">
+          <button type="button" className={activeTab === "overview" ? "active" : ""} onClick={() => setActiveTab("overview")}>
+            {"\u0054h\u00f4ng tin c\u01a1 h\u1ed9i"}
+          </button>
+          <button type="button" className={activeTab === "planning" ? "active" : ""} onClick={() => setActiveTab("planning")}>
+            {"M\u1ee5c ti\u00eau & Gi\u1ea3 \u0111\u1ecbnh"}
+          </button>
+          <button type="button" className={activeTab === "stakeholders" ? "active" : ""} onClick={() => setActiveTab("stakeholders")}>
+            {"Ng\u01b0\u1eddi li\u00ean quan"}
+          </button>
+        </div>
+      </div>
+
+      <div className="opportunity-form-panel">
+        {activeTab === "overview" ? (
+          <div className="opportunity-tab-layout">
+            <div className="opportunity-tab-copy">
+              <h4>{"\u0054h\u00f4ng tin c\u01a1 h\u1ed9i"}</h4>
+              <p>{"B\u1ed1i c\u1ea3nh v\u00e0 th\u00f4ng tin n\u1ec1n \u0111\u1ec3 x\u00e1c \u0111\u1ecbnh c\u01a1 h\u1ed9i n\u00e0y l\u00e0 g\u00ec tr\u01b0\u1edbc khi l\u1eadp k\u1ebf ho\u1ea1ch doanh thu."}</p>
+            </div>
+            <div className="form-grid opportunity-form-grid">
+              <Field label={t("opportunities.formTitle")}>
+                <input required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
+              </Field>
+              <Field label={t("opportunities.customer")}>
+                <select value={form.customer_id} onChange={(event) => setForm({ ...form, customer_id: event.target.value })}>
+                  <option value="">-</option>
+                  {(bootstrap?.customers || []).map((item) => (
+                    <option key={item.id} value={String(item.id)}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={t("opportunities.department")}>
+                <input value={form.department_name} onChange={(event) => setForm({ ...form, department_name: event.target.value })} />
+              </Field>
+              <Field label={t("opportunities.externalPic")}>
+                <SearchablePersonField
+                  role="pic"
+                  value={form.external_pic_name}
+                  onChange={(value) => setForm({ ...form, external_pic_name: value })}
+                  placeholder={"T\u00ecm PIC ch\u00ednh..."}
+                />
+              </Field>
+              <Field label={t("opportunities.pipeline")}>
+                <select value={form.pipeline_status} onChange={(event) => setForm({ ...form, pipeline_status: event.target.value })}>
+                  {(bootstrap?.pipeline_statuses || []).map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={t("opportunities.priorityStage")}>
+                <select value={form.priority_stage} onChange={(event) => setForm({ ...form, priority_stage: event.target.value })}>
+                  {(bootstrap?.priority_stages || []).map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Forecast certainty">
+                <select value={form.forecast_certainty} onChange={(event) => setForm({ ...form, forecast_certainty: event.target.value })}>
+                  <option value="">-</option>
+                  {["Contract", "KT1", "KT2", "KT3", "TT", "Unseen"].map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={"M\u00f4 t\u1ea3 b\u1ed1i c\u1ea3nh"} full>
+                <textarea rows="5" value={form.detail} onChange={(event) => setForm({ ...form, detail: event.target.value })} />
+              </Field>
+              <Field label={t("common.attachments")} full>
+                <AttachmentPanel entityType="opportunity" entityId={initialData?.id || null} />
+              </Field>
+            </div>
+          </div>
+        ) : null}
+
+        {activeTab === "planning" ? (
+          <div className="opportunity-tab-layout">
+            <div className="opportunity-tab-copy">
+              <h4>{"M\u1ee5c ti\u00eau & Gi\u1ea3 \u0111\u1ecbnh"}</h4>
+              <p>{"D\u1eef li\u1ec7u \u0111\u1ea7u v\u00e0o \u0111\u1ec3 AI l\u1eadp k\u1ebf ho\u1ea1ch: target doanh thu, timeline, m\u00f4 h\u00ecnh b\u00e1n v\u00e0 c\u00e1c gi\u1ea3 \u0111\u1ecbnh th\u01b0\u01a1ng m\u1ea1i."}</p>
+            </div>
+            <div className="money-switcher-card">
+              <div>
+                <strong>{"\u0110\u01a1n v\u1ecb ti\u1ec1n t\u1ec7"}</strong>
+                <span>{`1 JPY = ${safeExchangeRate(form.exchange_rate_jpy_vnd).toLocaleString("en-US")} VND`}</span>
+              </div>
+              <div className="segmented money-currency-toggle">
+                {MONEY_CURRENCIES.map((currency) => (
+                  <button
+                    key={currency}
+                    type="button"
+                    className={normalizeMoneyCurrency(form.money_currency) === currency ? "active" : ""}
+                    onClick={() => setForm((current) => ({ ...current, money_currency: currency }))}
+                  >
+                    {currency}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="form-grid opportunity-form-grid">
+              <Field label={"Doanh thu m\u1ee5c ti\u00eau"}>
+                <input
+                  type="number"
+                  min="0"
+                  value={getOpportunityMoneyValue(form, "planning_target_revenue")}
+                  onChange={(event) => updateMoneyField("planning_target_revenue", event.target.value)}
+                />
+              </Field>
+              <Field label={"Doanh thu d\u1ef1 ki\u1ebfn hi\u1ec7n t\u1ea1i"}>
+                <input
+                  type="number"
+                  min="0"
+                  value={getOpportunityMoneyValue(form, "expected_revenue")}
+                  onChange={(event) => updateMoneyField("expected_revenue", event.target.value)}
+                />
+              </Field>
+              <Field label={"Qu\u00fd m\u1ee5c ti\u00eau"}>
+                <input
+                  placeholder={"V\u00ed d\u1ee5: Q3"}
+                  value={form.planning_target_quarter}
+                  onChange={(event) => setForm({ ...form, planning_target_quarter: event.target.value })}
+                />
+              </Field>
+              <Field label={"N\u0103m t\u00e0i ch\u00ednh"}>
+                <input
+                  placeholder={"V\u00ed d\u1ee5: FY2026"}
+                  value={form.planning_fiscal_year}
+                  onChange={(event) => setForm({ ...form, planning_fiscal_year: event.target.value })}
+                />
+              </Field>
+              <Field label={"T\u1eeb ng\u00e0y m\u1ee5c ti\u00eau"}>
+                <input
+                  type="date"
+                  value={form.planning_target_start_date}
+                  onChange={(event) => setForm({ ...form, planning_target_start_date: event.target.value })}
+                />
+              </Field>
+              <Field label={"\u0110\u1ebfn ng\u00e0y m\u1ee5c ti\u00eau"}>
+                <input
+                  type="date"
+                  value={form.planning_target_end_date}
+                  onChange={(event) => setForm({ ...form, planning_target_end_date: event.target.value })}
+                />
+              </Field>
+              <Field label={t("opportunities.targetStartTime")}>
+                <input
+                  type="date"
+                  value={form.target_start_time}
+                  onChange={(event) => setForm({ ...form, target_start_time: event.target.value })}
+                />
+              </Field>
+              <Field label="Contract signing date">
+                <input
+                  type="date"
+                  value={form.contract_signing_date}
+                  onChange={(event) => setForm({ ...form, contract_signing_date: event.target.value })}
+                />
+              </Field>
+              <Field label="Target contract month">
+                <input
+                  type="month"
+                  value={form.target_contract_month}
+                  onChange={(event) => setForm({ ...form, target_contract_month: event.target.value })}
+                />
+              </Field>
+              <Field label={"Lead time h\u1ee3p \u0111\u1ed3ng (ng\u00e0y)"}>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.contract_lead_time_days}
+                  onChange={(event) => setForm({ ...form, contract_lead_time_days: event.target.value })}
+                />
+              </Field>
+              <Field label={"Chu\u1ea9n b\u1ecb delivery (ng\u00e0y)"}>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.delivery_prep_days}
+                  onChange={(event) => setForm({ ...form, delivery_prep_days: event.target.value })}
+                />
+              </Field>
+              <Field label={"M\u00f4 h\u00ecnh b\u00e1n \u01b0u ti\u00ean"}>
+                <select value={form.sales_model_preference} onChange={(event) => setForm({ ...form, sales_model_preference: event.target.value })}>
+                  <option value="">-</option>
+                  {SALES_MODEL_OPTIONS.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={"Lo\u1ea1i nhu c\u1ea7u kh\u00e1ch h\u00e0ng"}>
+                <select value={form.customer_need_type} onChange={(event) => setForm({ ...form, customer_need_type: event.target.value })}>
+                  <option value="">-</option>
+                  {CUSTOMER_NEED_OPTIONS.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={"Kh\u1ea3 n\u0103ng delivery"}>
+                <select value={form.delivery_mode} onChange={(event) => setForm({ ...form, delivery_mode: event.target.value })}>
+                  <option value="">-</option>
+                  {DELIVERY_MODE_OPTIONS.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={"\u0110\u01a1n gi\u00e1 onsite m\u1eb7c \u0111\u1ecbnh"}>
+                <input
+                  type="number"
+                  min="0"
+                  value={getOpportunityMoneyValue(form, "onsite_unit_price")}
+                  onChange={(event) => updateMoneyField("onsite_unit_price", event.target.value)}
+                />
+              </Field>
+              <Field label={"\u0110\u01a1n gi\u00e1 offshore m\u1eb7c \u0111\u1ecbnh"}>
+                <input
+                  type="number"
+                  min="0"
+                  value={getOpportunityMoneyValue(form, "offshore_unit_price")}
+                  onChange={(event) => updateMoneyField("offshore_unit_price", event.target.value)}
+                />
+              </Field>
+              <Field label="Expected onsite">
+                <input
+                  type="number"
+                  min="0"
+                  value={getOpportunityMoneyValue(form, "expected_revenue_onsite")}
+                  onChange={(event) => updateMoneyField("expected_revenue_onsite", event.target.value)}
+                />
+              </Field>
+              <Field label="Expected offshore">
+                <input
+                  type="number"
+                  min="0"
+                  value={getOpportunityMoneyValue(form, "expected_revenue_offshore")}
+                  onChange={(event) => updateMoneyField("expected_revenue_offshore", event.target.value)}
+                />
+              </Field>
+              <Field label="Actual onsite">
+                <input
+                  type="number"
+                  min="0"
+                  value={getOpportunityMoneyValue(form, "actual_revenue_onsite")}
+                  onChange={(event) => updateMoneyField("actual_revenue_onsite", event.target.value)}
+                />
+              </Field>
+              <Field label="Actual offshore">
+                <input
+                  type="number"
+                  min="0"
+                  value={getOpportunityMoneyValue(form, "actual_revenue_offshore")}
+                  onChange={(event) => updateMoneyField("actual_revenue_offshore", event.target.value)}
+                />
+              </Field>
+              <Field label={"Gi\u1ea3 \u0111\u1ecbnh th\u01b0\u01a1ng m\u1ea1i"} full>
+                <textarea
+                  rows="4"
+                  value={form.planning_assumptions}
+                  onChange={(event) => setForm({ ...form, planning_assumptions: event.target.value })}
+                />
+              </Field>
+              <Field label={"Th\u00f4ng tin c\u1ea7n x\u00e1c minh"} full>
+                <textarea
+                  rows="4"
+                  value={form.planning_questions}
+                  onChange={(event) => setForm({ ...form, planning_questions: event.target.value })}
+                />
+              </Field>
+              <Field label={"Ghi ch\u00fa forecast b\u1ed5 sung"} full>
+                <textarea rows="3" value={form.forecast_note} onChange={(event) => setForm({ ...form, forecast_note: event.target.value })} />
+              </Field>
+            </div>
+          </div>
+        ) : null}
+
+        {activeTab === "stakeholders" ? (
+          <div className="opportunity-tab-layout">
+            <div className="stakeholder-editor full">
+              <div className="subtasks-header stakeholder-editor-header">
+                <div>
+                  <h4>{"Ng\u01b0\u1eddi li\u00ean quan"}</h4>
+                  <p>{"Ph\u00e2n c\u00f4ng ai tham gia c\u01a1 h\u1ed9i n\u00e0y, ch\u1ecbu tr\u00e1ch nhi\u1ec7m g\u00ec v\u00e0 c\u1ea7n action v\u00e0o th\u1eddi \u0111i\u1ec3m n\u00e0o."}</p>
+                </div>
+                <button className="soft-button" type="button" onClick={addStakeholder}>
+                  <Plus size={16} />
+                  {"Th\u00eam ng\u01b0\u1eddi li\u00ean quan"}
+                </button>
+              </div>
+              {form.stakeholders?.length ? (
+                <div className="stakeholder-list">
+                  {form.stakeholders.map((item, index) => (
+                    <div key={item.id || `stakeholder-${index}`} className="stakeholder-card">
+                      <div className="form-grid stakeholder-grid">
+                        <Field label={"T\u00ean"}>
+                          <SearchablePersonField
+                            role={item.party_type === "Khách hàng" ? "pic" : "owner"}
+                            value={item.person_name}
+                            onChange={(value) => updateStakeholder(index, { person_name: value })}
+                            placeholder={"T\u00ecm ng\u01b0\u1eddi..."}
+                          />
+                        </Field>
+                        <Field label={"Lo\u1ea1i"}>
+                          <select
+                            value={item.stakeholder_type}
+                            onChange={(event) => updateStakeholder(index, { stakeholder_type: event.target.value })}
+                          >
+                            {STAKEHOLDER_TYPES.map((option) => (
+                              <option key={option} value={option}>
+                                {option}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        <Field label={"Thu\u1ed9c b\u00ean"}>
+                          <select value={item.party_type} onChange={(event) => updateStakeholder(index, { party_type: event.target.value })}>
+                            {STAKEHOLDER_PARTIES.map((option) => (
+                              <option key={option} value={option}>
+                                {option}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        <Field label={"Vai tr\u00f2 trong c\u01a1 h\u1ed9i"}>
+                          <input value={item.role_title} onChange={(event) => updateStakeholder(index, { role_title: event.target.value })} />
+                        </Field>
+                        <Field label={"Giai \u0111o\u1ea1n tham gia"}>
+                          <input
+                            value={item.involvement_stage}
+                            onChange={(event) => updateStakeholder(index, { involvement_stage: event.target.value })}
+                          />
+                        </Field>
+                        <Field label={"M\u1ed1c action"}>
+                          <input
+                            type="date"
+                            value={item.action_deadline}
+                            onChange={(event) => updateStakeholder(index, { action_deadline: event.target.value })}
+                          />
+                        </Field>
+                        <Field label={"Tr\u00e1ch nhi\u1ec7m ch\u00ednh"} full>
+                          <textarea
+                            rows="2"
+                            value={item.responsibility}
+                            onChange={(event) => updateStakeholder(index, { responsibility: event.target.value })}
+                          />
+                        </Field>
+                        <Field label={"Ghi ch\u00fa / k\u1ebft qu\u1ea3 mong \u0111\u1ee3i"} full>
+                          <textarea rows="2" value={item.note} onChange={(event) => updateStakeholder(index, { note: event.target.value })} />
+                        </Field>
+                      </div>
+                      <div className="subtask-actions">
+                        <button className="ghost-button danger-button" type="button" onClick={() => removeStakeholder(index)}>
+                          <Trash2 size={14} />
+                          {"X\u00f3a"}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <InlineState
+                  title={"Ch\u01b0a c\u00f3 ng\u01b0\u1eddi li\u00ean quan"}
+                  body={"Th\u00eam AM, Delivery Lead, External PIC ho\u1eb7c ng\u01b0\u1eddi h\u1ed7 tr\u1ee3 \u0111\u1ec3 AI ph\u00e2n r\u00e3 ai l\u00e0m g\u00ec v\u00e0 l\u00e0m khi n\u00e0o."}
+                  compact
+                />
+              )}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <FormActions submitting={submitting} onCancel={onCancel} className="opportunity-form-actions" />
     </form>
   );
 }
@@ -2149,14 +3589,36 @@ function StageForm({ bootstrap, onCancel, onSubmit }) {
   );
 }
 
-function TaskForm({ bootstrap, stageNames = [], stageStatuses = [], initialData = null, onCancel, onSubmit }) {
+function TaskForm({
+  bootstrap,
+  stageNames = [],
+  stageStatuses = [],
+  initialData = null,
+  onCancel,
+  onDelete,
+  onSubmit,
+  onDirtyChange,
+  formId = "task-form",
+}) {
   const { t } = useI18n();
   const [form, setForm] = useState(buildTaskFormState(initialData, bootstrap, stageNames, stageStatuses));
   const [submitting, setSubmitting] = useState(false);
+  const initialSnapshotRef = useRef(
+    JSON.stringify(buildTaskFormState(initialData, bootstrap, stageNames, stageStatuses)),
+  );
 
   useEffect(() => {
-    setForm(buildTaskFormState(initialData, bootstrap, stageNames, stageStatuses));
-  }, [initialData, bootstrap, stageNames, stageStatuses]);
+    const nextForm = buildTaskFormState(initialData, bootstrap, stageNames, stageStatuses);
+    initialSnapshotRef.current = JSON.stringify(nextForm);
+    setForm(nextForm);
+    onDirtyChange?.(false);
+  }, [initialData, bootstrap, stageNames, stageStatuses, onDirtyChange]);
+
+  useEffect(() => {
+    onDirtyChange?.(JSON.stringify(form) !== initialSnapshotRef.current);
+  }, [form, onDirtyChange]);
+
+  const subtasks = Array.isArray(form.subtasks) ? form.subtasks : [];
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -2168,8 +3630,31 @@ function TaskForm({ bootstrap, stageNames = [], stageStatuses = [], initialData 
     }
   }
 
+  function updateSubtask(index, patch) {
+    setForm((current) => ({
+      ...current,
+      subtasks: (Array.isArray(current.subtasks) ? current.subtasks : []).map((subtask, itemIndex) =>
+        itemIndex === index ? { ...subtask, ...patch } : subtask,
+      ),
+    }));
+  }
+
+  function addSubtask() {
+    setForm((current) => ({
+      ...current,
+      subtasks: [...(Array.isArray(current.subtasks) ? current.subtasks : []), createEmptySubtask()],
+    }));
+  }
+
+  function removeSubtask(index) {
+    setForm((current) => ({
+      ...current,
+      subtasks: (Array.isArray(current.subtasks) ? current.subtasks : []).filter((_, itemIndex) => itemIndex !== index),
+    }));
+  }
+
   return (
-    <form className="form-grid" onSubmit={handleSubmit}>
+    <form id={formId} className="form-grid" onSubmit={handleSubmit}>
       <Field label={t("task.form.stage")}>
         <select
           required
@@ -2204,15 +3689,19 @@ function TaskForm({ bootstrap, stageNames = [], stageStatuses = [], initialData 
         />
       </Field>
       <Field label={t("task.form.owner")}>
-        <input
+        <SearchablePersonField
+          role="owner"
           value={form.owner_name}
-          onChange={(event) => setForm({ ...form, owner_name: event.target.value })}
+          onChange={(value) => setForm({ ...form, owner_name: value })}
+          placeholder="Search owner..."
         />
       </Field>
       <Field label={t("task.form.pic")}>
-        <input
+        <SearchablePersonField
+          role="pic"
           value={form.pic_name}
-          onChange={(event) => setForm({ ...form, pic_name: event.target.value })}
+          onChange={(value) => setForm({ ...form, pic_name: value })}
+          placeholder="Search PIC..."
         />
       </Field>
       <Field label={t("task.form.status")}>
@@ -2273,42 +3762,181 @@ function TaskForm({ bootstrap, stageNames = [], stageStatuses = [], initialData 
           onChange={(event) => setForm({ ...form, latest_update_summary: event.target.value })}
         />
       </Field>
-      <FormActions submitting={submitting} onCancel={onCancel} />
+      <Field label={t("task.form.subtasks")} full>
+        <div className="subtasks-panel">
+          <div className="subtasks-header">
+            <p>{t("task.form.subtasksHint")}</p>
+            <button className="soft-button" type="button" onClick={addSubtask}>
+              <Plus size={16} />
+              {t("task.form.addSubtask")}
+            </button>
+          </div>
+          {subtasks.length ? (
+            <div className="subtasks-list">
+              {subtasks.map((subtask, index) => (
+                <div key={subtask.id || `new-${index}`} className="subtask-card">
+                  <div className="subtask-grid">
+                    <label className="subtask-field">
+                      <span>{t("task.form.subtaskName")}</span>
+                      <input
+                        value={subtask.title}
+                        onChange={(event) => updateSubtask(index, { title: event.target.value })}
+                      />
+                    </label>
+                    <label className="subtask-field">
+                      <span>{t("task.form.subtaskPic")}</span>
+                      <SearchablePersonField
+                        role="pic"
+                        value={subtask.pic_name}
+                        onChange={(value) => updateSubtask(index, { pic_name: value })}
+                        placeholder="Search PIC..."
+                      />
+                    </label>
+                    <label className="subtask-field">
+                      <span>{t("task.form.subtaskDeadline")}</span>
+                      <input
+                        type="date"
+                        value={subtask.deadline}
+                        onChange={(event) => updateSubtask(index, { deadline: event.target.value })}
+                      />
+                    </label>
+                    <button
+                      className="icon-button tiny-icon-button danger-tiny-button subtask-remove"
+                      type="button"
+                      onClick={() => removeSubtask(index)}
+                      aria-label={t("task.form.removeSubtask")}
+                      title={t("task.form.removeSubtask")}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                    <label className="subtask-field subtask-note">
+                      <span>{t("task.form.subtaskNote")}</span>
+                      <textarea
+                        rows="2"
+                        value={subtask.note}
+                        onChange={(event) => updateSubtask(index, { note: event.target.value })}
+                      />
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="subtasks-empty">{t("task.form.subtasksHint")}</div>
+          )}
+        </div>
+      </Field>
+      <Field label={t("common.attachments")} full>
+        <AttachmentPanel entityType="task" entityId={initialData?.id || null} />
+      </Field>
+      <FormActions submitting={submitting} onCancel={onCancel}>
+        {initialData?.id && onDelete ? (
+          <button className="ghost-button danger-button" type="button" onClick={onDelete}>
+            <Trash2 size={15} />
+            {t("common.delete")}
+          </button>
+        ) : null}
+      </FormActions>
     </form>
   );
 }
 
-function FormActions({ submitting, onCancel }) {
+function FormActions({ submitting, onCancel, className = "", children = null }) {
   const { t } = useI18n();
   return (
-    <div className="form-actions full">
-      <button className="ghost-button" type="button" onClick={onCancel}>
-        {t("common.cancel")}
-      </button>
-      <button className="primary-button" type="submit" disabled={submitting}>
-        {submitting ? `${t("common.save")}...` : t("common.save")}
-      </button>
+    <div className={`form-actions full ${className}`.trim()}>
+      {children ? <div className="form-actions-leading">{children}</div> : null}
+      <div className="form-actions-trailing">
+        <button className="ghost-button" type="button" onClick={onCancel}>
+          {t("common.cancel")}
+        </button>
+        <button className="primary-button" type="submit" disabled={submitting}>
+          {submitting ? `${t("common.save")}...` : t("common.save")}
+        </button>
+      </div>
     </div>
   );
 }
 
-function Modal({ open, title, onClose, children }) {
+function Modal({ open, title, onClose, children, dirty = false, formId = "" }) {
+  const { t } = useI18n();
+  const [showUnsavedConfirm, setShowUnsavedConfirm] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setShowUnsavedConfirm(false);
+    }
+  }, [open]);
+
+  function requestClose() {
+    if (dirty) {
+      setShowUnsavedConfirm(true);
+      return;
+    }
+    onClose?.();
+  }
+
+  function handleSaveAndClose() {
+    setShowUnsavedConfirm(false);
+    if (!formId) {
+      onClose?.();
+      return;
+    }
+    const form = document.getElementById(formId);
+    if (!form) {
+      onClose?.();
+      return;
+    }
+    form.requestSubmit();
+  }
+
   if (!open) {
     return null;
   }
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop">
       <div className="modal-card" onClick={(event) => event.stopPropagation()}>
         <div className="modal-header">
           <div>
             <div className="section-eyebrow">Ellie Web</div>
             <h3>{title}</h3>
           </div>
-          <button className="icon-button" type="button" onClick={onClose} aria-label="Close modal">
-            <CheckCircle2 size={16} />
+          <button className="icon-button" type="button" onClick={requestClose} aria-label={t("modal.close")}>
+            <X size={16} />
           </button>
         </div>
-        {children}
+        {typeof children === "function" ? children({ requestClose }) : children}
+        {showUnsavedConfirm ? (
+          <div className="modal-confirm-backdrop" role="presentation">
+            <div
+              className="modal-confirm-card"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="modal-unsaved-title"
+            >
+              <h4 id="modal-unsaved-title">{t("modal.unsavedTitle")}</h4>
+              <p>{t("modal.unsavedBody")}</p>
+              <div className="modal-confirm-actions">
+                <button className="ghost-button" type="button" onClick={() => setShowUnsavedConfirm(false)}>
+                  {t("modal.continueEditing")}
+                </button>
+                <button
+                  className="soft-button"
+                  type="button"
+                  onClick={() => {
+                    setShowUnsavedConfirm(false);
+                    onClose?.();
+                  }}
+                >
+                  {t("modal.discardChanges")}
+                </button>
+                <button className="primary-button" type="button" onClick={handleSaveAndClose}>
+                  {t("common.save")}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -2320,6 +3948,137 @@ function Field({ label, children, full = false }) {
       <span>{label}</span>
       {children}
     </label>
+  );
+}
+
+function AttachmentPanel({ entityType, entityId }) {
+  const { t } = useI18n();
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(Boolean(entityId));
+  const [working, setWorking] = useState(false);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    let isActive = true;
+    if (!entityId) {
+      setItems([]);
+      setLoading(false);
+      return () => {
+        isActive = false;
+      };
+    }
+    setLoading(true);
+    api
+      .getAttachments(entityType, entityId)
+      .then((payload) => {
+        if (isActive) {
+          setItems(payload);
+        }
+      })
+      .catch(() => {
+        if (isActive) {
+          setItems([]);
+        }
+      })
+      .finally(() => {
+        if (isActive) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      isActive = false;
+    };
+  }, [entityType, entityId]);
+
+  async function handleUpload(event) {
+    const file = event.target.files?.[0];
+    if (!file || !entityId) {
+      return;
+    }
+    setWorking(true);
+    try {
+      const payload = await api.uploadAttachment(entityType, entityId, file);
+      setItems(payload.items || []);
+    } finally {
+      setWorking(false);
+      event.target.value = "";
+    }
+  }
+
+  async function handleDelete(attachmentId) {
+    setWorking(true);
+    try {
+      await api.deleteAttachment(attachmentId);
+      setItems((current) => current.filter((item) => item.id !== attachmentId));
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return (
+    <div className="attachments-panel">
+      <div className="attachments-header">
+        <div>
+          <strong>{t("common.attachments")}</strong>
+          <p>{entityId ? t("common.attachmentsHint") : t("common.uploadAfterSave")}</p>
+        </div>
+        <div className="attachments-actions">
+          <input
+            ref={inputRef}
+            className="attachments-input"
+            type="file"
+            onChange={handleUpload}
+            disabled={!entityId || working}
+          />
+          <button
+            className="soft-button"
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            disabled={!entityId || working}
+          >
+            <Upload size={15} />
+            {t("common.uploadFile")}
+          </button>
+        </div>
+      </div>
+      {loading ? (
+        <div className="attachments-empty">{t("common.loading")}</div>
+      ) : items.length ? (
+        <div className="attachments-list">
+          {items.map((item) => (
+            <div key={item.id} className="attachment-row">
+              <div className="attachment-copy">
+                <span className="attachment-name">
+                  <Paperclip size={14} />
+                  {item.original_name}
+                </span>
+                <small>{formatFileSize(item.size_bytes)}</small>
+              </div>
+              <div className="master-actions">
+                <a
+                  className="ghost-button"
+                  href={api.attachmentDownloadUrl(item.id)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Download size={15} />
+                </a>
+                <button
+                  className="ghost-button danger-button"
+                  type="button"
+                  onClick={() => handleDelete(item.id)}
+                  disabled={working}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="attachments-empty">{t("common.noAttachments")}</div>
+      )}
+    </div>
   );
 }
 
@@ -2395,66 +4154,71 @@ function buildTimeline(detail) {
     (current, task) => (current && current > task.parsedEnd ? current : task.parsedEnd),
     null,
   ) || addDays(startOfMonth(today), 120);
-  const base = startOfMonth(addDays(minDate, -15));
-  const finish = addDays(endOfMonth(maxDate), 21);
-  const totalSpanDays = inclusiveDaySpan(base, finish);
+  const base = startOfMonth(minDate);
+  const finish = endOfMonth(maxDate);
 
   const months = [];
   const boundaries = [];
-  const cursor = new Date(base);
-  while (cursor <= finish && months.length < 6) {
-    const monthStart = startOfMonth(cursor);
-    const monthEnd = endOfMonth(cursor);
-    const clippedStart = monthStart < base ? base : monthStart;
-    const clippedEnd = monthEnd > finish ? finish : monthEnd;
-    const startPct = (differenceInDays(base, clippedStart) / totalSpanDays) * 100;
-    const widthPct = (inclusiveDaySpan(clippedStart, clippedEnd) / totalSpanDays) * 100;
+  const monthStarts = buildTimelineMonthStarts(base, finish);
+  const totalDays = inclusiveDaySpan(base, finish);
+  const slotPct = 100 / totalDays;
+
+  monthStarts.forEach((monthStart, monthIndex) => {
+    const monthEnd = endOfMonth(monthStart);
+    const startPct = dateToTimelinePercent(base, finish, monthStart, { align: "start" });
+    const widthPct = inclusiveDaySpan(monthStart, monthEnd) * slotPct;
+    const weeks = buildMonthWeekLayout(monthStart, monthEnd, base, finish, slotPct);
     months.push({
       key: `${monthStart.getFullYear()}-${monthStart.getMonth()}`,
       label: monthStart.toLocaleDateString(undefined, { month: "long" }),
-      range: `${String(monthStart.getDate()).padStart(2, "0")} - ${String(
-        monthEnd.getDate(),
-      ).padStart(2, "0")}`,
       startPct,
       widthPct,
+      weeks,
     });
-    const nextMonth = startOfMonth(addDays(monthEnd, 1));
-    if (nextMonth < finish) {
+    if (monthIndex > 0) {
       boundaries.push({
-        key: `${nextMonth.getFullYear()}-${nextMonth.getMonth()}`,
-        pct: (differenceInDays(base, nextMonth) / totalSpanDays) * 100,
+        key: `month-${monthIndex}`,
+        pct: startPct,
+        tone: "month",
       });
     }
-    cursor.setMonth(cursor.getMonth() + 1);
-  }
-
-  const rows = datedTasks
-    .sort((left, right) => left.parsedEnd - right.parsedEnd)
-    .map((task) => {
-    const start = task.parsedStart;
-    const end = task.parsedEnd;
-    const progress = task.manual_status === "Completed" ? 100 : task.manual_status === "In Progress" ? 60 : 20;
-    const startPct = (differenceInDays(base, start) / totalSpanDays) * 100;
-    const widthPct = Math.max(9, (inclusiveDaySpan(start, end) / totalSpanDays) * 100);
-    return {
-      id: task.id,
-      label: `${task.stage_name || "General"} | ${task.stage_status || "Open"}`,
-      subtitle: `${task.pic_name || task.owner_name || "Unassigned"} | ${formatFriendlyDate(task.end_date || task.deadline)}`,
-      caption: task.title,
-      progress,
-      status: task.manual_status || "Not Started",
-      startPct,
-      widthPct,
-      startDate: task.parsedStart.toISOString(),
-      endDate: task.parsedEnd.toISOString(),
-      task,
-    };
+    weeks.slice(1).forEach((week) => {
+      boundaries.push({
+        key: `week-${week.key}`,
+        pct: week.startPct,
+        tone: "week",
+      });
+    });
   });
 
-  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const rows = datedTasks.map((task) => {
+      const start = task.parsedStart;
+      const end = task.parsedEnd;
+      const startSlot = dateToTimelineSlot(base, start);
+      const endSlot = dateToTimelineSlot(base, end);
+      const startPct = startSlot * slotPct;
+      const widthPct = Math.max(slotPct, (endSlot - startSlot + 1) * slotPct);
+      return {
+        id: task.id,
+        label: `${task.stage_name || "General"} | ${task.stage_status || "Open"}`,
+        subtitle: `${task.pic_name || task.owner_name || "Unassigned"} | ${formatFriendlyDate(task.end_date || task.deadline)}`,
+        caption: shortenTimelineCaption(task.title),
+        fullCaption: task.title,
+        status: task.manual_status || "Not Started",
+        startSlot,
+        endSlot,
+        startPct,
+        widthPct,
+        slotPct,
+        startDate: toDateInputValue(task.parsedStart),
+        endDate: toDateInputValue(task.parsedEnd),
+        task,
+      };
+    });
+
   const todayPct =
-    todayStart >= base && todayStart <= finish
-      ? (differenceInDays(base, todayStart) / totalSpanDays) * 100
+    today >= base && today <= finish
+      ? dateToTimelinePercent(base, finish, today)
       : null;
 
   return {
@@ -2464,6 +4228,248 @@ function buildTimeline(detail) {
     todayPct,
     baseDate: base.toISOString(),
     finishDate: finish.toISOString(),
+  };
+}
+
+const DEFAULT_JPY_VND_RATE = 165;
+const MONEY_CURRENCIES = ["JPY", "VND"];
+
+function normalizeMoneyCurrency(value) {
+  return String(value || "").toUpperCase() === "VND" ? "VND" : "JPY";
+}
+
+function safeExchangeRate(value) {
+  const numeric = Number(value || DEFAULT_JPY_VND_RATE);
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return DEFAULT_JPY_VND_RATE;
+  }
+  return Number(numeric.toFixed(2));
+}
+
+function roundMoneyNumber(value) {
+  const numeric = Number(value || 0);
+  if (!Number.isFinite(numeric)) {
+    return 0;
+  }
+  return Number(numeric.toFixed(2));
+}
+
+function convertMoneyAmount(value, fromCurrency, toCurrency, exchangeRate) {
+  const amount = roundMoneyNumber(value);
+  if (!amount) {
+    return 0;
+  }
+  const source = normalizeMoneyCurrency(fromCurrency);
+  const target = normalizeMoneyCurrency(toCurrency);
+  const rate = safeExchangeRate(exchangeRate);
+  if (source === target) {
+    return amount;
+  }
+  if (source === "JPY" && target === "VND") {
+    return roundMoneyNumber(amount * rate);
+  }
+  if (source === "VND" && target === "JPY") {
+    return roundMoneyNumber(amount / rate);
+  }
+  return amount;
+}
+
+function parseMoneyText(value, defaultCurrency = "JPY") {
+  if (value === null || value === undefined || value === "") {
+    return { amount: 0, currency: normalizeMoneyCurrency(defaultCurrency) };
+  }
+  if (typeof value === "number") {
+    return { amount: roundMoneyNumber(value), currency: normalizeMoneyCurrency(defaultCurrency) };
+  }
+  const text = String(value || "").trim();
+  if (!text) {
+    return { amount: 0, currency: normalizeMoneyCurrency(defaultCurrency) };
+  }
+  const match = text.match(/^([+-]?[\d\s,]+(?:\.\d+)?)\s*([A-Za-z]{3})?$/);
+  if (!match) {
+    return { amount: roundMoneyNumber(text), currency: normalizeMoneyCurrency(defaultCurrency) };
+  }
+  return {
+    amount: roundMoneyNumber(match[1].replace(/\s+/g, "").replace(/,/g, "")),
+    currency: normalizeMoneyCurrency(match[2] || defaultCurrency),
+  };
+}
+
+function resolveDualMoneyValue({
+  jpyValue,
+  vndValue,
+  legacyValue,
+  preferredCurrency = "JPY",
+  legacyCurrency,
+  exchangeRate = DEFAULT_JPY_VND_RATE,
+}) {
+  const normalizedRate = safeExchangeRate(exchangeRate);
+  const directJpy = roundMoneyNumber(jpyValue);
+  const directVnd = roundMoneyNumber(vndValue);
+  if (directJpy || directVnd) {
+    return {
+      jpy: directJpy || convertMoneyAmount(directVnd, "VND", "JPY", normalizedRate),
+      vnd: directVnd || convertMoneyAmount(directJpy, "JPY", "VND", normalizedRate),
+    };
+  }
+  const parsed = parseMoneyText(legacyValue, legacyCurrency || preferredCurrency);
+  if (!parsed.amount) {
+    return { jpy: 0, vnd: 0 };
+  }
+  if (parsed.currency === "VND") {
+    return {
+      jpy: convertMoneyAmount(parsed.amount, "VND", "JPY", normalizedRate),
+      vnd: parsed.amount,
+    };
+  }
+  return {
+    jpy: parsed.amount,
+    vnd: convertMoneyAmount(parsed.amount, "JPY", "VND", normalizedRate),
+  };
+}
+
+function getOpportunityMoneyValue(form, baseKey) {
+  const suffix = normalizeMoneyCurrency(form.money_currency).toLowerCase();
+  return roundMoneyNumber(form?.[`${baseKey}_${suffix}`] || 0);
+}
+
+function formatMoneyValueForPayload(value, currency) {
+  const amount = roundMoneyNumber(value);
+  if (!amount) {
+    return "";
+  }
+  const formatted =
+    Math.abs(amount - Math.round(amount)) < 0.000001
+      ? Math.round(amount).toLocaleString("en-US")
+      : amount.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  return `${formatted} ${normalizeMoneyCurrency(currency)}`;
+}
+
+function buildOpportunityFormState(initialData, bootstrap) {
+  const exchangeRate = safeExchangeRate(initialData?.exchange_rate_jpy_vnd || bootstrap?.system_settings?.jpy_vnd_rate || DEFAULT_JPY_VND_RATE);
+  const moneyCurrency = normalizeMoneyCurrency(initialData?.money_currency || "JPY");
+  const expectedCurrency = parseMoneyText(initialData?.expected_revenue, moneyCurrency).currency;
+  const expectedTotal = resolveDualMoneyValue({
+    jpyValue: initialData?.expected_revenue_jpy,
+    vndValue: initialData?.expected_revenue_vnd,
+    legacyValue: initialData?.expected_revenue,
+    preferredCurrency: moneyCurrency,
+    exchangeRate,
+  });
+  const planningTarget = resolveDualMoneyValue({
+    jpyValue: initialData?.planning_target_revenue_jpy,
+    vndValue: initialData?.planning_target_revenue_vnd,
+    legacyValue: initialData?.planning_target_revenue,
+    preferredCurrency: moneyCurrency,
+    exchangeRate,
+  });
+  const expectedOnsite = resolveDualMoneyValue({
+    jpyValue: initialData?.expected_revenue_onsite_jpy,
+    vndValue: initialData?.expected_revenue_onsite_vnd,
+    legacyValue: initialData?.expected_revenue_onsite,
+    preferredCurrency: expectedCurrency,
+    exchangeRate,
+  });
+  const expectedOffshore = resolveDualMoneyValue({
+    jpyValue: initialData?.expected_revenue_offshore_jpy,
+    vndValue: initialData?.expected_revenue_offshore_vnd,
+    legacyValue: initialData?.expected_revenue_offshore,
+    preferredCurrency: expectedCurrency,
+    exchangeRate,
+  });
+  const actualOnsite = resolveDualMoneyValue({
+    jpyValue: initialData?.actual_revenue_onsite_jpy,
+    vndValue: initialData?.actual_revenue_onsite_vnd,
+    legacyValue: initialData?.actual_revenue_onsite,
+    preferredCurrency: moneyCurrency,
+    exchangeRate,
+  });
+  const actualOffshore = resolveDualMoneyValue({
+    jpyValue: initialData?.actual_revenue_offshore_jpy,
+    vndValue: initialData?.actual_revenue_offshore_vnd,
+    legacyValue: initialData?.actual_revenue_offshore,
+    preferredCurrency: moneyCurrency,
+    exchangeRate,
+  });
+  const onsiteUnitPrice = resolveDualMoneyValue({
+    jpyValue: initialData?.onsite_unit_price_jpy,
+    vndValue: initialData?.onsite_unit_price_vnd,
+    legacyValue: initialData?.onsite_unit_price ?? 900000,
+    preferredCurrency: moneyCurrency,
+    exchangeRate,
+  });
+  const offshoreUnitPrice = resolveDualMoneyValue({
+    jpyValue: initialData?.offshore_unit_price_jpy,
+    vndValue: initialData?.offshore_unit_price_vnd,
+    legacyValue: initialData?.offshore_unit_price ?? 450000,
+    preferredCurrency: moneyCurrency,
+    exchangeRate,
+  });
+  return {
+    title: initialData?.title || "",
+    customer_id: initialData?.customer_id ? String(initialData.customer_id) : "",
+    department_name: initialData?.department_name || "",
+    external_pic_name: initialData?.external_pic_name || "",
+    pipeline_status: initialData?.pipeline_status || bootstrap?.pipeline_statuses?.[0] || "",
+    priority_stage: initialData?.priority_stage || bootstrap?.priority_stages?.[0] || "",
+    money_currency: moneyCurrency,
+    exchange_rate_jpy_vnd: exchangeRate,
+    expected_revenue_jpy: expectedTotal.jpy,
+    expected_revenue_vnd: expectedTotal.vnd,
+    target_start_time: formatDateInput(initialData?.target_start_time),
+    forecast_certainty: initialData?.forecast_certainty || "",
+    contract_signing_date: formatDateInput(initialData?.contract_signing_date),
+    target_contract_month: initialData?.target_contract_month || "",
+    expected_revenue_onsite_jpy: expectedOnsite.jpy,
+    expected_revenue_onsite_vnd: expectedOnsite.vnd,
+    expected_revenue_offshore_jpy: expectedOffshore.jpy,
+    expected_revenue_offshore_vnd: expectedOffshore.vnd,
+    actual_revenue_onsite_jpy: actualOnsite.jpy,
+    actual_revenue_onsite_vnd: actualOnsite.vnd,
+    actual_revenue_offshore_jpy: actualOffshore.jpy,
+    actual_revenue_offshore_vnd: actualOffshore.vnd,
+    forecast_note: initialData?.forecast_note || "",
+    planning_target_revenue_jpy: planningTarget.jpy,
+    planning_target_revenue_vnd: planningTarget.vnd,
+    planning_target_quarter: initialData?.planning_target_quarter || "",
+    planning_fiscal_year: initialData?.planning_fiscal_year || "",
+    planning_target_start_date: formatDateInput(initialData?.planning_target_start_date),
+    planning_target_end_date: formatDateInput(initialData?.planning_target_end_date),
+    contract_lead_time_days: initialData?.contract_lead_time_days ?? 14,
+    delivery_prep_days: initialData?.delivery_prep_days ?? 14,
+    onsite_unit_price_jpy: onsiteUnitPrice.jpy,
+    onsite_unit_price_vnd: onsiteUnitPrice.vnd,
+    offshore_unit_price_jpy: offshoreUnitPrice.jpy,
+    offshore_unit_price_vnd: offshoreUnitPrice.vnd,
+    sales_model_preference: initialData?.sales_model_preference || "",
+    customer_need_type: initialData?.customer_need_type || "",
+    delivery_mode: initialData?.delivery_mode || "",
+    planning_assumptions: initialData?.planning_assumptions || "",
+    planning_questions: initialData?.planning_questions || "",
+    stakeholders: (initialData?.stakeholders || []).length
+      ? initialData.stakeholders.map((item) => ({
+          id: item?.id ?? null,
+          person_name: item?.person_name || "",
+          stakeholder_type: item?.stakeholder_type || STAKEHOLDER_TYPES[0],
+          party_type: item?.party_type || STAKEHOLDER_PARTIES[0],
+          role_title: item?.role_title || "",
+          responsibility: item?.responsibility || "",
+          involvement_stage: item?.involvement_stage || "",
+          action_deadline: formatDateInput(item?.action_deadline),
+          note: item?.note || "",
+        }))
+      : initialData?.external_pic_name
+        ? [
+            {
+              ...createEmptyStakeholder(),
+              person_name: initialData.external_pic_name,
+              stakeholder_type: "External PIC",
+              party_type: "Khách hàng",
+              role_title: "Đầu mối khách hàng",
+            },
+          ]
+        : [],
+    detail: initialData?.detail || "",
   };
 }
 
@@ -2482,11 +4488,13 @@ function buildTaskFormState(initialData, bootstrap, stageNames, stageStatuses) {
     description: initialData?.description || "",
     priority: initialData?.priority || TASK_PRIORITIES[1],
     latest_update_summary: initialData?.latest_update_summary || "",
+    subtasks: normalizeSubtasksForForm(initialData?.subtasks),
   };
 }
 
 function buildTaskUpdatePayload(task, patch = {}) {
   const nextEndDate = patch.end_date ?? formatDateInput(task.end_date || task.deadline);
+  const subtasks = patch.subtasks ?? normalizeSubtasksForPayload(task.subtasks);
   return {
     opportunity_id: task.opportunity_id,
     stage_name: patch.stage_name ?? task.stage_name ?? "",
@@ -2502,7 +4510,41 @@ function buildTaskUpdatePayload(task, patch = {}) {
     description: patch.description ?? task.description ?? "",
     priority: patch.priority ?? task.priority ?? TASK_PRIORITIES[1],
     latest_update_summary: patch.latest_update_summary ?? task.latest_update_summary ?? "",
+    ...(subtasks !== undefined ? { subtasks } : {}),
   };
+}
+
+function createEmptySubtask() {
+  return {
+    id: null,
+    title: "",
+    pic_name: "",
+    deadline: "",
+    note: "",
+  };
+}
+
+function normalizeSubtasksForForm(subtasks) {
+  return (subtasks || []).map((item) => ({
+    id: item?.id ?? null,
+    title: item?.title || "",
+    pic_name: item?.pic_name || "",
+    deadline: formatDateInput(item?.deadline),
+    note: item?.note || "",
+  }));
+}
+
+function normalizeSubtasksForPayload(subtasks) {
+  if (subtasks === undefined) {
+    return undefined;
+  }
+  return (subtasks || []).map((item) => ({
+    ...(item?.id ? { id: item.id } : {}),
+    title: item?.title || "",
+    pic_name: item?.pic_name || "",
+    deadline: formatDateInput(item?.deadline),
+    note: item?.note || "",
+  }));
 }
 
 function uniqueValues(items) {
@@ -2526,11 +4568,28 @@ function parseDate(value) {
   if (!value) {
     return null;
   }
+  if (typeof value === "string") {
+    const localDateMatch = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (localDateMatch) {
+      const [, year, month, day] = localDateMatch;
+      return new Date(Number(year), Number(month) - 1, Number(day));
+    }
+  }
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
     return null;
   }
   return parsed;
+}
+
+function toDateInputValue(date) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+    return "";
+  }
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function startOfMonth(date) {
@@ -2596,11 +4655,78 @@ function formatDateInput(value) {
   if (!value) {
     return "";
   }
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return value;
+  }
   const parsed = parseDate(value);
   if (!parsed) {
     return "";
   }
-  return parsed.toISOString().slice(0, 10);
+  return toDateInputValue(parsed);
+}
+
+function formatExpectedRevenue(value) {
+  return formatExpectedRevenueInput(value) || value || "";
+}
+
+function formatFileSize(value) {
+  const size = Number(value || 0);
+  if (!size) {
+    return "0 B";
+  }
+  if (size < 1024) {
+    return `${size} B`;
+  }
+  if (size < 1024 * 1024) {
+    return `${(size / 1024).toFixed(1)} KB`;
+  }
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatExpectedRevenueInput(value) {
+  const text = String(value || "").trim();
+  if (!text) {
+    return "";
+  }
+  const match = text.match(/^([+-]?[\d\s,]+(?:\.\d+)?)\s*([A-Za-z$€¥₫đĐ]{0,8})$/);
+  if (!match) {
+    return text;
+  }
+  let [, numberPart, currencyPart] = match;
+  numberPart = numberPart.replace(/\s+/g, "").replace(/,/g, "");
+  if ((numberPart.match(/\./g) || []).length > 1) {
+    return text;
+  }
+  let sign = "";
+  if (numberPart.startsWith("+") || numberPart.startsWith("-")) {
+    sign = numberPart[0];
+    numberPart = numberPart.slice(1);
+  }
+  if (!numberPart) {
+    return text;
+  }
+  const [whole, fractional = ""] = numberPart.split(".");
+  if (!/^\d+$/.test(whole) || (fractional && !/^\d+$/.test(fractional))) {
+    return text;
+  }
+  const formattedWhole = Number.parseInt(whole, 10).toLocaleString("en-US");
+  const normalized = `${sign}${formattedWhole}${fractional ? `.${fractional}` : ""}`;
+  return `${normalized}${currencyPart ? ` ${currencyPart.toUpperCase()}` : ""}`;
+}
+
+function draftSlotsToTimelineRange(baseDate, finishDate, draft) {
+  const start = parseDate(baseDate);
+  const end = parseDate(finishDate);
+  if (!start || !end) {
+    return { startDate: "", endDate: "" };
+  }
+  const totalSlots = Math.max(1, inclusiveDaySpan(start, end));
+  const startSlot = clamp(draft.startSlot, 0, totalSlots - 1);
+  const endSlot = clamp(draft.endSlot, startSlot, totalSlots - 1);
+  return {
+    startDate: toDateInputValue(slotIndexToDate(start, startSlot)),
+    endDate: toDateInputValue(slotIndexToDate(start, endSlot)),
+  };
 }
 
 function percentToTimelineStartDate(baseDate, finishDate, percent) {
@@ -2609,9 +4735,8 @@ function percentToTimelineStartDate(baseDate, finishDate, percent) {
   if (!start || !end) {
     return "";
   }
-  const totalDays = inclusiveDaySpan(start, end);
-  const offset = Math.min(totalDays - 1, Math.round((clamp(percent, 0, 100) / 100) * totalDays));
-  return addDays(start, offset).toISOString().slice(0, 10);
+  const slotIndex = percentToSlotIndex(percent, start, end);
+  return toDateInputValue(slotIndexToDate(start, slotIndex));
 }
 
 function percentToTimelineEndDate(baseDate, finishDate, percent) {
@@ -2620,13 +4745,90 @@ function percentToTimelineEndDate(baseDate, finishDate, percent) {
   if (!start || !end) {
     return "";
   }
-  const totalDays = inclusiveDaySpan(start, end);
-  const boundaryOffset = Math.round((clamp(percent, 0, 100) / 100) * totalDays);
-  return addDays(start, Math.max(0, boundaryOffset - 1)).toISOString().slice(0, 10);
+  const totalSlots = Math.max(1, inclusiveDaySpan(start, end));
+  const slotPct = 100 / totalSlots;
+  const normalized = clamp(percent - 0.0001, 0, 100);
+  const slotIndex = Math.max(0, Math.ceil(normalized / slotPct) - 1);
+  return toDateInputValue(slotIndexToDate(start, slotIndex));
 }
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
+}
+
+function buildTimelineMonthStarts(baseDate, finishDate) {
+  const monthStarts = [];
+  const cursor = startOfMonth(baseDate);
+  while (cursor <= finishDate) {
+    monthStarts.push(new Date(cursor));
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+  return monthStarts;
+}
+
+function buildMonthWeekLayout(monthStart, monthEnd, baseDate, finishDate, slotPct) {
+  const bucketStarts = [1, 8, 15, 22];
+  return bucketStarts
+    .map((startDay, index) => {
+      if (startDay > monthEnd.getDate()) {
+        return null;
+      }
+      const weekStart = new Date(monthStart.getFullYear(), monthStart.getMonth(), startDay);
+      const nominalEnd = index < 3 ? startDay + 6 : monthEnd.getDate();
+      const weekEnd = new Date(
+        monthStart.getFullYear(),
+        monthStart.getMonth(),
+        Math.min(monthEnd.getDate(), nominalEnd),
+      );
+      return {
+        key: `${monthStart.getFullYear()}-${monthStart.getMonth()}-w${index + 1}`,
+        label: `Week ${index + 1}`,
+        widthPct: inclusiveDaySpan(weekStart, weekEnd) * slotPct,
+        startPct: dateToTimelinePercent(baseDate, finishDate, weekStart, { align: "start" }),
+      };
+    })
+    .filter(Boolean);
+}
+
+function dateToTimelineSlot(baseDate, value) {
+  return clamp(differenceInDays(baseDate, value), 0, Number.MAX_SAFE_INTEGER);
+}
+
+function dateToTimelinePercent(baseDate, finishDate, value, options = {}) {
+  const totalDays = inclusiveDaySpan(baseDate, finishDate);
+  if (!totalDays) {
+    return null;
+  }
+  const slotIndex = dateToTimelineSlot(baseDate, value);
+  const align = options.align || "center";
+  const offset = align === "start" ? 0 : 0.5;
+  return ((slotIndex + offset) / totalDays) * 100;
+}
+
+function percentToSlotIndex(percent, baseDate, finishDate) {
+  const totalSlots = Math.max(1, inclusiveDaySpan(baseDate, finishDate));
+  const slotPct = 100 / totalSlots;
+  return clamp(Math.round(clamp(percent, 0, 100) / slotPct), 0, totalSlots);
+}
+
+function slotIndexToDate(baseDate, slotIndex) {
+  const safeIndex = clamp(slotIndex, 0, Number.MAX_SAFE_INTEGER);
+  return addDays(baseDate, safeIndex);
+}
+
+function shortenTimelineCaption(value) {
+  const words = (value || "").trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 3) {
+    return words.join(" ");
+  }
+  return `${words.slice(0, 3).join(" ")}...`;
+}
+
+function snapToSlot(value, slotPct) {
+  if (!slotPct) {
+    return value;
+  }
+  return Math.round(value / slotPct) * slotPct;
 }
 
 function statusClass(value) {

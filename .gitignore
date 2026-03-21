@@ -22,3 +22,13 @@ font-montserrat/*.otf
 !font-montserrat/Montserrat-Bold.otf
 
 SKILL.zip
+.vscode/
+*.log
+*.pid
+tmp-*.png
+tmp_*.png
+tmp_*.py
+temp-*.json
+temp_*.json
+smart-create-invalid-response.txt
+note

@@ -10,6 +10,7 @@ else:
     RESOURCE_DIR = BASE_DIR
 
 DATA_DIR = BASE_DIR / "data"
+ATTACHMENTS_DIR = DATA_DIR / "attachments"
 DB_PATH = DATA_DIR / "taskmng.db"
 BUNDLED_DB_PATH = RESOURCE_DIR / "data" / "taskmng.db"
 APP_NAME = "Ellie"
@@ -24,6 +25,7 @@ DEFAULT_DUE_SOON_DAYS = 3
 MASTER_CATEGORY_TASK_STATUS = "task_status"
 MASTER_CATEGORY_PIPELINE_STATUS = "pipeline_status"
 MASTER_CATEGORY_PRIORITY_STAGE = "priority_stage"
+MASTER_CATEGORY_FORECAST_CERTAINTY = "forecast_certainty"
 
 MANUAL_STATUSES = [
     "Not Started",
@@ -34,13 +36,60 @@ MANUAL_STATUSES = [
 ]
 
 PIPELINE_STATUSES = ["TT", "Contract", "KT3"]
+FORECAST_CERTAINTIES = ["Contract", "KT1", "KT2", "KT3", "TT", "Unseen"]
 PRIORITY_STAGES = ["Approach", "PoC", "Bidding", "Pending", "Cancel"]
 TASK_PRIORITIES = ["Low", "Normal", "High", "Critical"]
+REV_TYPES = ["Onsite", "Offshore", "-"]
+MINDMAP_NODE_TYPES = [
+    "root",
+    "topic",
+    "customer",
+    "opportunity",
+    "certainty",
+    "stage",
+    "task",
+    "subtask",
+    "note",
+    "goal",
+    "metric",
+    "assumption",
+    "decision",
+    "strategy",
+    "plan",
+    "action",
+    "question",
+    "risk",
+    "fallback",
+    "timeline",
+    "owner",
+]
+AI_SETTING_KEYS = {
+    "enabled": "ai_enabled",
+    "provider": "ai_provider",
+    "openai_api_key": "openai_api_key_obscured",
+    "gemini_api_key": "gemini_api_key_obscured",
+    "openai_reasoning": "openai_reasoning_level",
+    "openai_planning_model": "openai_planning_model",
+    "openai_text_model": "openai_text_model",
+    "gemini_planning_model": "gemini_planning_model",
+    "gemini_text_model": "gemini_text_model",
+}
+SYSTEM_SETTING_KEYS = {
+    "jpy_vnd_rate": "jpy_vnd_rate",
+    "ai_provider": "ai_provider",
+    "ai_default_planning_model": "ai_default_planning_model",
+    "ai_default_text_model": "ai_default_text_model",
+}
+DEFAULT_JPY_VND_RATE = 165.0
+DEFAULT_AI_PROVIDER = "gemini"
+DEFAULT_AI_PLANNING_MODEL = "gemini-2.5-flash"
+DEFAULT_AI_TEXT_MODEL = "gemini-2.5-flash-lite"
 
 MASTER_DEFAULTS = {
     MASTER_CATEGORY_TASK_STATUS: MANUAL_STATUSES,
     MASTER_CATEGORY_PIPELINE_STATUS: PIPELINE_STATUSES,
     MASTER_CATEGORY_PRIORITY_STAGE: PRIORITY_STAGES,
+    MASTER_CATEGORY_FORECAST_CERTAINTY: FORECAST_CERTAINTIES,
 }
 
 PALETTE = {

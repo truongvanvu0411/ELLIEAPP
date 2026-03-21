@@ -54,6 +54,23 @@ def truncate_text(text: str | None, limit: int) -> str:
     return clean[: max(0, limit - 3)].rstrip() + "..."
 
 
+def format_opportunity_revenue(value: str | None) -> str:
+    text = (value or "").strip()
+    if not text:
+        return "-"
+    return text
+
+
+def format_opportunity_date(value: str | None) -> str:
+    text = (value or "").strip()
+    if not text:
+        return "-"
+    try:
+        return datetime.fromisoformat(text).strftime("%Y-%m-%d")
+    except ValueError:
+        return text
+
+
 def bind_click(widget, callback):
     widget.bind("<Button-1>", callback)
 
@@ -883,6 +900,8 @@ class OpportunitiesView(BaseView):
             ("Department", self.current_opportunity.get("department_name") or "-"),
             ("External PIC", self.current_opportunity.get("external_pic_name") or "-"),
             ("Opportunity Status", self.current_opportunity.get("pipeline_status") or "-"),
+            ("Expected Revenue", self.current_opportunity.get("expected_revenue") or "-"),
+            ("Target Start Time", format_opportunity_date(self.current_opportunity.get("target_start_time"))),
             ("Stage Pairs", str(len(self.current_stages))),
             ("Tasks", str(len(self.current_tasks))),
         ]
@@ -1726,7 +1745,7 @@ class SettingsView(BaseView):
             fg_color=PALETTE["primary_500"],
             command=self._open_add_pic,
         ).pack(anchor="w", padx=6, pady=(4, 12))
-        users = self.app.user_service.list_all_users()
+        users = self.app.user_service.list_users()
         if not users:
             ctk.CTkLabel(self.pic_frame, text="No PIC master data yet.", text_color=PALETTE["ink_700"]).pack(anchor="w", padx=8, pady=8)
             return
@@ -1735,7 +1754,7 @@ class SettingsView(BaseView):
             row.pack(fill="x", padx=4, pady=6)
             ctk.CTkLabel(
                 row,
-                text=f"{user['display_name']} {'(inactive)' if not user['is_active'] else ''}",
+                text=user["display_name"],
                 text_color=PALETTE["ink_900"],
                 font=ctk.CTkFont(size=14, weight="bold"),
             ).grid(row=0, column=0, sticky="w", padx=12, pady=12)
@@ -1744,11 +1763,10 @@ class SettingsView(BaseView):
             )
             ctk.CTkButton(
                 row,
-                text="Deactivate",
+                text="Delete",
                 width=92,
                 fg_color=PALETTE["danger"],
                 hover_color="#B94E66",
-                state="disabled" if not user["is_active"] else "normal",
                 command=lambda user_id=user["id"]: self._confirm_deactivate_pic(user_id),
             ).grid(row=0, column=2, padx=(0, 10), pady=8)
 
@@ -1767,14 +1785,14 @@ class SettingsView(BaseView):
             fg_color=PALETTE["primary_500"],
             command=lambda current_category=category: self._open_add_master_value(current_category),
         ).pack(anchor="w", padx=6, pady=(4, 12))
-        values = self.app.master_data_service.list_values(category, include_inactive=True)
+        values = self.app.master_data_service.list_values(category)
         if not values:
             ctk.CTkLabel(container, text=empty_message, text_color=PALETTE["ink_700"]).pack(anchor="w", padx=8, pady=8)
             return
         for item in values:
             row = ctk.CTkFrame(container, fg_color=PALETTE["surface_0"], border_width=1, border_color=PALETTE["border_soft"])
             row.pack(fill="x", padx=4, pady=6)
-            title = f"{item['value']} {'(inactive)' if not item['is_active'] else ''}"
+            title = item["value"]
             ctk.CTkLabel(row, text=title, text_color=PALETTE["ink_900"], font=ctk.CTkFont(size=14, weight="bold")).grid(
                 row=0, column=0, sticky="w", padx=12, pady=12
             )
@@ -1788,11 +1806,10 @@ class SettingsView(BaseView):
             ).grid(row=0, column=1, padx=(8, 6), pady=8)
             ctk.CTkButton(
                 row,
-                text="Deactivate",
+                text="Delete",
                 width=92,
                 fg_color=PALETTE["danger"],
                 hover_color="#B94E66",
-                state="disabled" if not item["is_active"] else "normal",
                 command=lambda value_id=item["id"], current_category=category: self._confirm_deactivate_master_value(
                     current_category, value_id
                 ),
@@ -1825,9 +1842,9 @@ class SettingsView(BaseView):
     def _confirm_deactivate_pic(self, user_id: int):
         ConfirmDialog(
             self.app,
-            title="Deactivate PIC",
-            message="Deactivate this PIC from master data?",
-            confirm_label="Deactivate",
+            title="Delete PIC",
+            message="Delete this PIC from master data?",
+            confirm_label="Delete",
             on_confirm=lambda: self._deactivate_pic(user_id),
         )
 
@@ -1835,9 +1852,9 @@ class SettingsView(BaseView):
         try:
             self.app.user_service.deactivate_user(user_id)
             self.app.refresh_views("settings", "board", "opportunities")
-            self.toast("PIC deactivated successfully.", "success")
+            self.toast("PIC deleted successfully.", "success")
         except ValidationError as exc:
-            self.toast(f"Deactivate PIC failed: {exc}", "error")
+            self.toast(f"Delete PIC failed: {exc}", "error")
             raise
 
     def _open_add_master_value(self, category: str):
@@ -1883,9 +1900,9 @@ class SettingsView(BaseView):
     def _confirm_deactivate_master_value(self, category: str, value_id: int):
         ConfirmDialog(
             self.app,
-            title="Deactivate Master Data",
-            message="Deactivate this master data item?",
-            confirm_label="Deactivate",
+            title="Delete Master Data",
+            message="Delete this master data item?",
+            confirm_label="Delete",
             on_confirm=lambda: self._deactivate_master_value(category, value_id),
         )
 
@@ -1893,9 +1910,9 @@ class SettingsView(BaseView):
         try:
             self.app.master_data_service.deactivate_value(category, value_id)
             self.app.refresh_views("settings", "board", "opportunities")
-            self.toast("Master data deactivated successfully.", "success")
+            self.toast("Master data deleted successfully.", "success")
         except ValidationError as exc:
-            self.toast(f"Deactivate master data failed: {exc}", "error")
+            self.toast(f"Delete master data failed: {exc}", "error")
             raise
 
 
@@ -1961,7 +1978,7 @@ class BaseModalDialog(ctk.CTkToplevel):
 
 class OpportunityDialog(BaseModalDialog):
     def __init__(self, app: TaskMNGApp, on_submit, initial_data: dict | None = None, dialog_title: str = "New Opportunity"):
-        super().__init__(app, title=dialog_title, geometry="560x640", min_size=(520, 560))
+        super().__init__(app, title=dialog_title, geometry="560x700", min_size=(520, 620))
         self.on_submit = on_submit
         self.initial_data = initial_data or {}
         self.inputs: dict[str, object] = {}
@@ -1976,6 +1993,8 @@ class OpportunityDialog(BaseModalDialog):
         self._add_entry("title", "Title", self.initial_data.get("title"))
         self._add_entry("department_name", "Department", self.initial_data.get("department_name"))
         self._add_entry("external_pic_name", "External PIC", self.initial_data.get("external_pic_name"))
+        self._add_currency_entry("expected_revenue", "Doanh thu du kien", self.initial_data.get("expected_revenue"))
+        self._add_date_picker("target_start_time", "Target start time", self.initial_data.get("target_start_time"), dialog_title="Select Target Start Time")
         self._add_textbox("detail", "Detail", height=160, initial_value=self.initial_data.get("detail"))
 
         ctk.CTkLabel(
@@ -2018,11 +2037,22 @@ class OpportunityDialog(BaseModalDialog):
             text.insert("1.0", initial_value)
         self.inputs[key] = text
 
+    def _add_date_picker(self, key: str, label: str, initial_value: str | None = None, dialog_title: str = "Select date"):
+        ctk.CTkLabel(self.body, text=label, text_color=PALETTE["ink_700"]).pack(anchor="w", padx=6, pady=(18, 6))
+        field = DatePickerField(self.body, self.app, initial_value=initial_value, dialog_title=dialog_title)
+        field.pack(fill="x", padx=6)
+        self.inputs[key] = field
+
+    def _add_currency_entry(self, key: str, label: str, initial_value: str | None = None):
+        self._add_entry(key, label, format_opportunity_revenue(initial_value))
+
     def submit(self):
         payload = {
             "title": self.inputs["title"].get(),
             "department_name": self.inputs["department_name"].get(),
             "external_pic_name": self.inputs["external_pic_name"].get(),
+            "expected_revenue": self.inputs["expected_revenue"].get(),
+            "target_start_time": self.inputs["target_start_time"].get(),
             "pipeline_status": self.default_pipeline_status,
             "priority_stage": self.default_priority_stage,
             "detail": self.inputs["detail"].get("1.0", tk.END).strip(),
@@ -2166,9 +2196,17 @@ class CalendarDialog(ctk.CTkToplevel):
 
 
 class DatePickerField(ctk.CTkFrame):
-    def __init__(self, master, app: TaskMNGApp, initial_value: str | None = None, placeholder: str = "YYYY-MM-DD"):
+    def __init__(
+        self,
+        master,
+        app: TaskMNGApp,
+        initial_value: str | None = None,
+        placeholder: str = "YYYY-MM-DD",
+        dialog_title: str = "Select date",
+    ):
         super().__init__(master, fg_color="transparent")
         self.app = app
+        self.dialog_title = dialog_title
         self.value_var = tk.StringVar(value=initial_value or "")
         self.grid_columnconfigure(0, weight=1)
 
@@ -2201,7 +2239,7 @@ class DatePickerField(ctk.CTkFrame):
         self.clear_button.grid(row=0, column=2, padx=(8, 0))
 
     def open_picker(self):
-        CalendarDialog(self.app, title="Select Deadline", initial_value=self.get() or None, on_submit=self.set)
+        CalendarDialog(self.app, title=self.dialog_title, initial_value=self.get() or None, on_submit=self.set)
 
     def get(self) -> str:
         return self.value_var.get().strip()
@@ -2338,7 +2376,7 @@ class TaskDialog(BaseModalDialog):
 
     def _add_date_field(self, key: str, label: str, initial_value: str | None = None):
         ctk.CTkLabel(self.body, text=label, text_color=PALETTE["ink_700"]).pack(anchor="w", padx=6, pady=(16, 6))
-        field = DatePickerField(self.body, self.app, initial_value=initial_value)
+        field = DatePickerField(self.body, self.app, initial_value=initial_value, dialog_title="Select Deadline")
         field.pack(fill="x", padx=6)
         self.inputs[key] = field
 
