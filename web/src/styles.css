@@ -520,6 +520,9 @@ a {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 4px;
 }
 
 .customer-row {
@@ -531,6 +534,17 @@ a {
   border: 1px solid var(--border);
   border-radius: 18px;
   background: rgba(255, 255, 255, 0.8);
+  cursor: pointer;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    border-color 160ms ease;
+}
+
+.customer-row:hover {
+  transform: translateY(-1px);
+  border-color: rgba(78, 99, 216, 0.22);
+  box-shadow: 0 10px 22px rgba(78, 99, 152, 0.08);
 }
 
 .customer-row-title {
@@ -548,6 +562,104 @@ a {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
+}
+
+.customer-detail-grid {
+  grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr);
+  min-height: 0;
+  align-items: stretch;
+}
+
+.customer-list-panel,
+.customer-opportunities-panel {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.customer-opportunity-table {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+}
+
+.customer-opportunity-table-head,
+.customer-opportunity-table-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) 0.95fr 0.9fr 0.9fr 1fr auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.customer-opportunity-table-head {
+  padding: 0 12px;
+  color: var(--ink-500);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.customer-opportunity-table-body {
+  display: grid;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.customer-opportunity-table-row {
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(130, 149, 204, 0.16);
+  background: rgba(247, 250, 255, 0.92);
+  color: inherit;
+  text-align: left;
+}
+
+.customer-opportunity-table-row:hover {
+  border-color: rgba(78, 99, 216, 0.22);
+  box-shadow: 0 10px 22px rgba(78, 99, 152, 0.08);
+}
+
+.customer-opportunity-table-row strong,
+.customer-opportunity-table-row span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.customer-opportunity-table-row span {
+  color: var(--ink-600);
+  font-size: 0.84rem;
+}
+
+.customer-opportunity-table-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.customer-page > .split-grid,
+.dashboard-page > .panel.dashboard-forecast-panel {
+  flex: 1;
+  min-height: 0;
+}
+
+.customer-page > .split-grid {
+  overflow: hidden;
+}
+
+.dashboard-forecast-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dashboard-forecast-panel .forecast-panel {
+  min-height: 0;
+  overflow: hidden;
 }
 
 .dashboard-grid {
@@ -949,12 +1061,12 @@ a {
 
 .opportunities-layout {
   display: grid;
-  grid-template-columns: 290px 1fr;
+  grid-template-columns: minmax(320px, 1fr) minmax(0, 2fr);
   gap: 20px;
   flex: 1;
   min-height: 0;
-  align-items: start;
-  overflow: visible;
+  align-items: stretch;
+  overflow: hidden;
 }
 
 .opportunity-rail {
@@ -966,6 +1078,7 @@ a {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
 .rail-header {
@@ -999,6 +1112,15 @@ a {
 
 .rail-search {
   margin-bottom: 14px;
+}
+
+.rail-filters {
+  display: grid;
+  gap: 14px;
+}
+
+.rail-filter-select span {
+  margin-bottom: 6px;
 }
 
 .rail-item {
@@ -1091,7 +1213,7 @@ a {
   flex-direction: column;
   gap: 20px;
   min-height: 0;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .segmented {
@@ -1175,21 +1297,23 @@ a {
   font-size: 0.82rem;
 }
 
+.dashboard-page,
+.customer-page,
 .opportunities-page {
-  overflow: auto;
+  overflow: hidden;
 }
 
 .project-tasks-body {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   padding-right: 4px;
 }
 
 .tasks-panel.table-mode .project-tasks-body {
-  min-height: auto;
+  min-height: 0;
   max-height: none;
-  overflow: visible;
+  overflow: auto;
 }
 
 .tasks-panel.schedule-mode .project-tasks-body {
@@ -2417,6 +2541,11 @@ a {
   gap: 16px;
 }
 
+.customer-detail-stack {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .forecast-toolbar,
 .forecast-import-row,
 .forecast-import-toolbar,
@@ -2614,6 +2743,7 @@ a {
 .forecast-table {
   display: grid;
   gap: 8px;
+  min-height: 0;
 }
 
 .forecast-table-head,
@@ -2622,6 +2752,15 @@ a {
   grid-template-columns: 1.8fr 1.2fr 0.8fr 0.8fr 1fr 1fr;
   gap: 12px;
   align-items: center;
+}
+
+.forecast-table-body {
+  display: grid;
+  gap: 8px;
+  min-height: 0;
+  max-height: 380px;
+  overflow: auto;
+  padding-right: 4px;
 }
 
 .forecast-table-head {
@@ -2639,7 +2778,7 @@ a {
 }
 
 .customer-detail-grid {
-  align-items: start;
+  align-items: stretch;
 }
 
 .customer-row.active {

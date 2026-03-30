@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ellie Manual for AM Sale</title>
+    <style>
+      :root {
+        --bg: #f4f2fd;
+        --surface: rgba(252, 251, 255, 0.92);
+        --surface-soft: #f4f2fd;
+        --border: rgba(92, 96, 232, 0.14);
+        --border-strong: #d9d3f0;
+        --ink-900: #1e2140;
+        --ink-700: #4b4f73;
+        --ink-500: #7b80a0;
+        --primary-700: #5c60e8;
+        --primary-600: #6a74ef;
+        --primary-200: #dcdfff;
+        --success: #2e9b72;
+        --warning: #f3a93b;
+        --shadow-lg: 0 22px 50px rgba(63, 82, 132, 0.14);
+        --shadow-md: 0 12px 28px rgba(78, 99, 152, 0.1);
+        --radius-xl: 28px;
+        --radius-lg: 22px;
+        --radius-md: 16px;
+        --radius-sm: 12px;
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        font-family: "Montserrat", "Segoe UI", sans-serif;
+        background:
+          radial-gradient(circle at top right, rgba(123, 136, 240, 0.16), transparent 24%),
+          radial-gradient(circle at bottom left, rgba(223, 194, 226, 0.16), transparent 22%),
+          linear-gradient(180deg, #fcfbff 0%, var(--bg) 100%);
+        color: var(--ink-900);
+      }
+      .shell {
+        width: min(1320px, calc(100vw - 32px));
+        margin: 0 auto;
+        padding: 24px 0 40px;
+        display: grid;
+        grid-template-columns: 300px minmax(0, 1fr);
+        gap: 24px;
+      }
+      .sidebar,
+      .card,
+      .hero {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        box-shadow: var(--shadow-lg);
+        backdrop-filter: blur(16px);
+      }
+      .sidebar {
+        position: sticky;
+        top: 18px;
+        align-self: start;
+        padding: 22px;
+        border-radius: var(--radius-xl);
+      }
+      .brand {
+        display: inline-flex;
+        padding: 10px 14px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, var(--primary-700), #8a54ff);
+        color: white;
+        font-weight: 700;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        font-size: .8rem;
+      }
+      .sidebar h1 {
+        margin: 16px 0 10px;
+        font-size: clamp(2rem, 4vw, 2.7rem);
+        line-height: 1.05;
+      }
+      .sidebar p,
+      .body-copy,
+      li { color: var(--ink-700); line-height: 1.68; }
+      .nav { display: grid; gap: 10px; margin-top: 20px; }
+      .nav a {
+        display: block;
+        padding: 14px 16px;
+        border-radius: 16px;
+        color: var(--ink-900);
+        background: rgba(255,255,255,.75);
+        border: 1px solid transparent;
+        text-decoration: none;
+      }
+      .nav a:hover,
+      .nav a.active {
+        background: linear-gradient(180deg, rgba(233, 238, 255, .95), rgba(255,255,255,.94));
+        border-color: var(--border-strong);
+        box-shadow: var(--shadow-md);
+      }
+      .content { display: grid; gap: 20px; }
+      .hero {
+        padding: 26px;
+        border-radius: var(--radius-xl);
+        background: linear-gradient(135deg, rgba(255,255,255,.96), rgba(234,239,255,.9));
+      }
+      .eyebrow,
+      .label {
+        display: inline-flex;
+        padding: 8px 12px;
+        border-radius: 999px;
+        background: rgba(92, 96, 232, .1);
+        color: var(--primary-700);
+        font-weight: 700;
+        font-size: .8rem;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+      }
+      .hero h2 { margin: 14px 0 10px; font-size: clamp(1.8rem, 3vw, 2.4rem); line-height: 1.12; }
+      .hero p { margin: 0; color: var(--ink-700); line-height: 1.72; max-width: 760px; }
+      .chip-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+      .chip {
+        padding: 9px 14px;
+        border-radius: 999px;
+        background: rgba(92, 96, 232, .1);
+        color: var(--primary-700);
+        font-weight: 600;
+      }
+      .card {
+        padding: 22px;
+        border-radius: var(--radius-xl);
+        scroll-margin-top: 24px;
+      }
+      .section-head { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; margin-bottom: 16px; }
+      .section-head h3 { margin: 10px 0 0; font-size: 1.45rem; }
+      .section-head p { margin: 8px 0 0; }
+      .search input {
+        width: 100%;
+        padding: 14px 16px;
+        border-radius: 16px;
+        border: 1px solid var(--border-strong);
+        background: linear-gradient(180deg, rgba(255,255,255,.98), rgba(244,242,253,.94));
+        outline: none;
+        color: var(--ink-900);
+      }
+      .search input:focus { box-shadow: 0 0 0 6px rgba(123, 136, 240, .14); }
+      .grid { display: grid; gap: 16px; }
+      .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .mini {
+        padding: 18px;
+        border-radius: 20px;
+        border: 1px solid var(--border);
+        background: linear-gradient(180deg, rgba(255,255,255,.98), rgba(244,242,253,.92));
+      }
+      .mini strong { display: block; margin-bottom: 8px; color: var(--ink-900); }
+      .steps { display: grid; gap: 14px; }
+      .step {
+        display: grid;
+        grid-template-columns: 52px minmax(0, 1fr);
+        gap: 16px;
+        padding: 18px;
+        border-radius: 20px;
+        border: 1px solid var(--border);
+        background: linear-gradient(180deg, rgba(255,255,255,.98), rgba(244,242,253,.92));
+      }
+      .step-no {
+        width: 46px;
+        height: 46px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 16px;
+        background: linear-gradient(135deg, var(--primary-700), #8a54ff);
+        color: white;
+        font-weight: 700;
+      }
+      .step h4 { margin: 0 0 8px; font-size: 1.08rem; }
+      .workflow-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+      .workflow-tab {
+        padding: 11px 16px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: white;
+        color: var(--ink-700);
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .workflow-tab.active {
+        background: linear-gradient(135deg, var(--primary-700), #8a54ff);
+        color: white;
+        border-color: transparent;
+      }
+      .workflow-panel { display: none; }
+      .workflow-panel.active { display: block; }
+      .callout {
+        margin-top: 16px;
+        padding: 16px 18px;
+        border-radius: 18px;
+        border: 1px dashed rgba(243, 169, 59, .34);
+        background: linear-gradient(180deg, rgba(255,252,244,.96), rgba(255,247,231,.94));
+      }
+      .callout h4 { margin: 0 0 8px; }
+      .checklist { display: grid; gap: 12px; }
+      .check {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        padding: 14px 16px;
+        border-radius: 18px;
+        border: 1px solid var(--border);
+        background: linear-gradient(180deg, rgba(255,255,255,.98), rgba(244,242,253,.92));
+      }
+      .check input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--primary-700); }
+      .check.done span { color: var(--ink-500); text-decoration: line-through; }
+      .faq { display: grid; gap: 14px; }
+      .faq-item {
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        background: linear-gradient(180deg, rgba(255,255,255,.98), rgba(244,242,253,.92));
+        overflow: hidden;
+      }
+      .faq-q {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        padding: 18px 20px;
+        text-align: left;
+        cursor: pointer;
+        color: var(--ink-900);
+        font-weight: 700;
+        font-size: 1rem;
+      }
+      .faq-a { display: none; padding: 0 20px 18px; }
+      .faq-item.open .faq-a { display: block; }
+      .hidden-by-search { display: none !important; }
+      .footer-note { text-align: center; color: var(--ink-500); padding-top: 4px; }
+      @media (max-width: 1100px) {
+        .shell { grid-template-columns: 1fr; }
+        .sidebar { position: static; }
+      }
+      @media (max-width: 760px) {
+        .shell { width: min(100vw - 20px, 100%); padding-top: 14px; }
+        .grid.two, .grid.three { grid-template-columns: 1fr; }
+        .step { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand">Ellie</div>
+        <h1>Manual cho AM Sale</h1>
+        <p class="body-copy">
+          Bản hướng dẫn ngắn, dễ đọc, bám đúng cách dùng Ellie hiện tại. Mục tiêu là AM mở lên và
+          dùng được ngay, không cần đọc giải thích kỹ thuật dài dòng.
+        </p>
+        <div class="nav">
+          <a class="active" href="#tong-quan">Tổng quan</a>
+          <a href="#flow">Flow ngắn</a>
+          <a href="#co-hoi">Khách hàng & Cơ hội</a>
+          <a href="#task">Task & Timeline</a>
+          <a href="#mindmap">Mindmap AI</a>
+          <a href="#checklist">Checklist cuối ngày</a>
+          <a href="#faq">FAQ</a>
+        </div>
+      </aside>
+
+      <main class="content">
+        <section class="hero" id="tong-quan" data-searchable>
+          <div class="eyebrow">Ellie Web</div>
+          <h2>Ellie giúp AM nhìn rõ cơ hội, target doanh thu và hành động cần làm</h2>
+          <p>
+            Hiểu đơn giản, Ellie đi theo flow: tạo khách hàng, tạo cơ hội, nhập mục tiêu và giả
+            định, gắn người liên quan, dùng AI để vẽ mindmap chiến lược, rồi convert thành task cụ
+            thể để bám tiến độ.
+          </p>
+          <div class="chip-row">
+            <span class="chip">Customer</span>
+            <span class="chip">Opportunity</span>
+            <span class="chip">Timeline</span>
+            <span class="chip">Mindmap AI</span>
+            <span class="chip">Smart Create</span>
+          </div>
+        </section>
+
+        <section class="card search">
+          <div class="label">Tìm nhanh trong manual</div>
+          <div style="margin-top: 12px">
+            <input id="manual-search" type="search" placeholder="Ví dụ: smart create, convert, task, timeline, khách hàng..." />
+          </div>
+        </section>
+
+        <section class="card" id="flow" data-searchable>
+          <div class="section-head">
+            <div>
+              <div class="label">Flow ngắn</div>
+              <h3>Thứ tự dùng app đơn giản nhất</h3>
+            </div>
+          </div>
+          <div class="steps">
+            <article class="step"><div class="step-no">1</div><div><h4>Tạo hoặc chọn đúng khách hàng</h4><div class="body-copy">Mỗi cơ hội nên nằm đúng dưới khách hàng tương ứng.</div></div></article>
+            <article class="step"><div class="step-no">2</div><div><h4>Tạo cơ hội và nhập thông tin nền</h4><div class="body-copy">Điền tên cơ hội, pipeline, PIC bên ngoài, detail bối cảnh.</div></div></article>
+            <article class="step"><div class="step-no">3</div><div><h4>Nhập mục tiêu và giả định</h4><div class="body-copy">Điền target doanh thu, target time, lead time hợp đồng, delivery prep, đơn giá onsite/offshore.</div></div></article>
+            <article class="step"><div class="step-no">4</div><div><h4>Nhập người liên quan</h4><div class="body-copy">Gắn AM, delivery lead, SE, PIC bên khách, người quyết định.</div></div></article>
+            <article class="step"><div class="step-no">5</div><div><h4>Dùng Smart Create</h4><div class="body-copy">Xem preview AI đề xuất, xóa bớt phần không cần, rồi apply vào mindmap.</div></div></article>
+            <article class="step"><div class="step-no">6</div><div><h4>Convert mindmap thành task</h4><div class="body-copy">Chỉ convert hành động thật, rồi rà owner, deadline, next action trước khi tạo task.</div></div></article>
+          </div>
+        </section>
+
+        <section class="card" id="co-hoi" data-searchable>
+          <div class="section-head">
+            <div>
+              <div class="label">Khách hàng & Cơ hội</div>
+              <h3>Nhập đúng từ đầu để AI đỡ phải đoán</h3>
+              <p class="body-copy">Dữ liệu càng rõ thì smart create và convert to tasks càng hợp lý.</p>
+            </div>
+          </div>
+          <div class="grid two">
+            <div class="mini">
+              <strong>Tab Thông tin cơ hội</strong>
+              <ul>
+                <li>Tên cơ hội</li>
+                <li>Khách hàng</li>
+                <li>Pipeline / Giai đoạn ưu tiên</li>
+                <li>PIC bên ngoài</li>
+                <li>Detail bối cảnh</li>
+              </ul>
+            </div>
+            <div class="mini">
+              <strong>Tab Mục tiêu & Giả định</strong>
+              <ul>
+                <li>Doanh thu mục tiêu</li>
+                <li>Quý hoặc khoảng ngày mục tiêu</li>
+                <li>Lead time hợp đồng / chuẩn bị delivery</li>
+                <li>Đơn giá onsite / offshore</li>
+                <li>Mô hình bán, nhu cầu khách, delivery mode</li>
+              </ul>
+            </div>
+          </div>
+          <div class="mini" style="margin-top:16px">
+            <strong>Tab Người liên quan</strong>
+            <ul>
+              <li>Người này là ai</li>
+              <li>Vai trò trong deal là gì</li>
+              <li>Trách nhiệm chính là gì</li>
+              <li>Giai đoạn nào cần tham gia</li>
+              <li>Thời điểm nào cần action</li>
+            </ul>
+          </div>
+          <div class="callout">
+            <h4>Điểm AM cần nhớ</h4>
+            <div class="body-copy">
+              Nếu chưa chắc một thông tin, hãy điền theo giả định hoặc ghi vào phần cần xác minh.
+              Đừng để trống toàn bộ. AI reasoning sẽ tốt hơn khi biết bạn đang giả định điều gì.
+            </div>
+          </div>
+        </section>
+
+        <section class="card" id="task" data-searchable>
+          <div class="section-head">
+            <div>
+              <div class="label">Task & Timeline</div>
+              <h3>Task là hành động thật, không phải ý tưởng hay nhãn chiến lược</h3>
+            </div>
+          </div>
+          <div class="grid three">
+            <div class="mini">
+              <strong>Một task tốt nên có</strong>
+              <ul>
+                <li>Tên hành động cụ thể</li>
+                <li>Owner / PIC rõ ràng</li>
+                <li>Deadline có lý do</li>
+                <li>Next action đủ hiểu</li>
+              </ul>
+            </div>
+            <div class="mini">
+              <strong>Ví dụ task tốt</strong>
+              <ul>
+                <li>Chuẩn bị demo use case GenAI/K-Chatbot cho hearing với IKI</li>
+                <li>Lập estimate onsite/offshore cho phase requirements</li>
+                <li>Soạn proposal T&amp;M kèm staffing plan</li>
+              </ul>
+            </div>
+            <div class="mini">
+              <strong>Ví dụ không nên là task</strong>
+              <ul>
+                <li>Nếu đi theo fixed cost</li>
+                <li>Kế hoạch theo thời gian</li>
+                <li>Tháng 03/2026</li>
+                <li>Mục tiêu thương mại tháng</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" id="mindmap" data-searchable>
+          <div class="section-head">
+            <div>
+              <div class="label">Mindmap AI</div>
+              <h3>Dùng AI để nghĩ đường đi doanh thu trước, rồi mới tách thành task</h3>
+            </div>
+          </div>
+          <div class="workflow-tabs">
+            <button class="workflow-tab active" type="button" data-tab-target="smart">Smart Create</button>
+            <button class="workflow-tab" type="button" data-tab-target="assist">Expand / Polish / Summarize</button>
+            <button class="workflow-tab" type="button" data-tab-target="convert">Convert to Tasks</button>
+          </div>
+          <div class="workflow-panel active" id="smart">
+            <ol>
+              <li>Mở mindmap của cơ hội.</li>
+              <li>Bấm <strong>Smart Create</strong>.</li>
+              <li>Rà lại target, timeline, stakeholder, đơn giá, giả định.</li>
+              <li>Chờ AI generate preview.</li>
+              <li>Xóa inline những nhánh hoặc người liên quan không cần.</li>
+              <li>Bấm <strong>Apply</strong> để đổ vào canvas.</li>
+            </ol>
+          </div>
+          <div class="workflow-panel" id="assist">
+            <ol>
+              <li>Chọn đúng node hoặc nhánh cần làm sâu hơn.</li>
+              <li>Dùng <strong>AI Expand</strong> để nở thêm ý tưởng hoặc bước làm.</li>
+              <li>Dùng <strong>Polish</strong> để viết lại title/content rõ hơn.</li>
+              <li>Dùng <strong>Summarize</strong> khi nhánh đang quá dài.</li>
+            </ol>
+          </div>
+          <div class="workflow-panel" id="convert">
+            <ol>
+              <li>Bấm <strong>Convert to tasks</strong>.</li>
+              <li>Xem preview task AI đề xuất.</li>
+              <li>Xóa task draft không cần.</li>
+              <li>Sửa title, owner, deadline, next action nếu cần.</li>
+              <li>Apply để tạo task thật vào cơ hội.</li>
+            </ol>
+          </div>
+          <div class="callout">
+            <h4>Lưu ý quan trọng</h4>
+            <div class="body-copy">
+              Mindmap là nơi để chiến lược, giả định, nhánh điều kiện, rủi ro và timeline. Task chỉ
+              nên là những hành động có người làm và có mốc thời gian rõ.
+            </div>
+          </div>
+        </section>
+
+        <section class="card" id="checklist" data-searchable>
+          <div class="section-head">
+            <div>
+              <div class="label">Checklist cuối ngày</div>
+              <h3>Mỗi ngày AM chỉ cần tự check vài điểm này</h3>
+            </div>
+          </div>
+          <div class="checklist">
+            <label class="check"><input type="checkbox" /><span>Mọi cơ hội mới hôm nay đã gắn đúng khách hàng.</span></label>
+            <label class="check"><input type="checkbox" /><span>Các cơ hội đang follow đã có target và assumption cơ bản.</span></label>
+            <label class="check"><input type="checkbox" /><span>Những deal quan trọng đã có người liên quan rõ ràng.</span></label>
+            <label class="check"><input type="checkbox" /><span>Mindmap của deal lớn đã được cập nhật sau buổi họp.</span></label>
+            <label class="check"><input type="checkbox" /><span>Task ngày mai đã có owner, deadline và next action rõ.</span></label>
+          </div>
+        </section>
+
+        <section class="card" id="faq" data-searchable>
+          <div class="section-head">
+            <div>
+              <div class="label">FAQ</div>
+              <h3>Những câu hỏi AM hay gặp</h3>
+            </div>
+          </div>
+          <div class="faq">
+            <article class="faq-item open">
+              <button class="faq-q" type="button">Khi nào nên tạo cơ hội mới?</button>
+              <div class="faq-a body-copy">Khi có một deal hoặc một hướng bán đủ riêng để cần theo dõi target, timeline và task riêng.</div>
+            </article>
+            <article class="faq-item">
+              <button class="faq-q" type="button">Khi nào nên dùng Smart Create?</button>
+              <div class="faq-a body-copy">Khi bạn đã có khung target, timeline, stakeholder và giả định cơ bản.</div>
+            </article>
+            <article class="faq-item">
+              <button class="faq-q" type="button">Có nên convert toàn bộ mindmap thành task không?</button>
+              <div class="faq-a body-copy">Không. Chỉ convert những hành động thật. Các node chiến lược, timeline label, target month nên ở lại mindmap.</div>
+            </article>
+            <article class="faq-item">
+              <button class="faq-q" type="button">AI ra chưa đúng ý thì làm gì?</button>
+              <div class="faq-a body-copy">Xem lại dữ liệu input trước, sau đó dùng delete inline, polish, summarize hoặc sửa trực tiếp task preview.</div>
+            </article>
+          </div>
+        </section>
+
+        <div class="footer-note">Mở trực tiếp file HTML này trên trình duyệt là dùng được ngay.</div>
+      </main>
+    </div>
+
+    <script>
+      const searchInput = document.getElementById("manual-search");
+      const searchableSections = [...document.querySelectorAll("[data-searchable]")];
+      const navLinks = [...document.querySelectorAll(".nav a")];
+      const workflowTabs = [...document.querySelectorAll(".workflow-tab")];
+      const workflowPanels = [...document.querySelectorAll(".workflow-panel")];
+      const faqItems = [...document.querySelectorAll(".faq-item")];
+      const checks = [...document.querySelectorAll(".check")];
+
+      function normalizeText(value) {
+        return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      }
+
+      searchInput.addEventListener("input", (event) => {
+        const keyword = normalizeText(event.target.value.trim());
+        searchableSections.forEach((section) => {
+          const haystack = normalizeText(section.textContent || "");
+          section.classList.toggle("hidden-by-search", keyword && !haystack.includes(keyword));
+        });
+      });
+
+      const linkMap = navLinks
+        .map((link) => ({ link, target: document.querySelector(link.getAttribute("href")) }))
+        .filter((item) => item.target);
+
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const current = linkMap.find((item) => item.target === entry.target);
+          if (!current) return;
+          navLinks.forEach((link) => link.classList.remove("active"));
+          current.link.classList.add("active");
+        });
+      }, { rootMargin: "-20% 0px -60% 0px", threshold: 0.1 });
+
+      linkMap.forEach((item) => observer.observe(item.target));
+
+      workflowTabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const target = tab.dataset.tabTarget;
+          workflowTabs.forEach((item) => item.classList.toggle("active", item === tab));
+          workflowPanels.forEach((panel) => panel.classList.toggle("active", panel.id === target));
+        });
+      });
+
+      faqItems.forEach((item) => {
+        item.querySelector(".faq-q").addEventListener("click", () => {
+          item.classList.toggle("open");
+        });
+      });
+
+      checks.forEach((item) => {
+        const input = item.querySelector("input");
+        input.addEventListener("change", () => {
+          item.classList.toggle("done", input.checked);
+        });
+      });
+    </script>
+  </body>
+</html>

@@ -256,16 +256,18 @@ export function ForecastDashboardPanel({ data, filters, onFilterChange, customer
           <span>Annual VND</span>
           <span>AM</span>
         </div>
-        {(data?.records || []).slice(0, 18).map((row) => (
-          <button key={row.id} type="button" className="forecast-table-row" onClick={() => onRecordSelect?.(row)}>
-            <span>{row.project_name}</span>
-            <span>{row.customer_name_cache || "-"}</span>
-            <span>{row.certainty || "-"}</span>
-            <span>{row.rev_type || "-"}</span>
-            <span>{formatCurrency(row.annual_rev_vnd)}</span>
-            <span>{row.am_name || "-"}</span>
-          </button>
-        ))}
+        <div className="forecast-table-body">
+          {(data?.records || []).map((row) => (
+            <button key={row.id} type="button" className="forecast-table-row" onClick={() => onRecordSelect?.(row)}>
+              <span>{row.project_name}</span>
+              <span>{row.customer_name_cache || "-"}</span>
+              <span>{row.certainty || "-"}</span>
+              <span>{row.rev_type || "-"}</span>
+              <span>{formatCurrency(row.annual_rev_vnd)}</span>
+              <span>{row.am_name || "-"}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </section>
   );

@@ -50,6 +50,68 @@ from app.services.mindmap_smart_create import build_smart_create_preview
 logger = logging.getLogger(__name__)
 
 
+def _extract_json_candidate(raw: str) -> str:
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        while lines and lines[-1].startswith("```"):
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    decoder = json.JSONDecoder()
+    for index, char in enumerate(text):
+        if char not in "[{":
+            continue
+        try:
+            _, end = decoder.raw_decode(text[index:])
+            return text[index : index + end]
+        except json.JSONDecodeError:
+            continue
+    return text
+
+
+def _load_json_loose(raw: str) -> Any:
+    candidate = _extract_json_candidate(raw)
+    if not candidate:
+        raise json.JSONDecodeError("Empty JSON candidate", raw or "", 0)
+    return json.loads(candidate)
+
+
+def _normalize_model_text(value: str) -> str:
+    text = _clean(value)
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in {'"', "'"}:
+        text = text[1:-1].strip()
+    return text
+
+
+def _extract_expand_suggestions(raw: str, limit: int) -> list[dict[str, str]]:
+    suggestions: list[dict[str, str]] = []
+    candidate = _extract_json_candidate(raw)
+    object_chunks = re.findall(r"\{[^{}]*\}", candidate or raw or "", flags=re.DOTALL)
+    for chunk in object_chunks:
+        text_match = re.search(r'"text"\s*:\s*"([^"]+)"', chunk)
+        if not text_match:
+            continue
+        note_match = re.search(r'"note"\s*:\s*"([^"]*)"', chunk)
+        kind_match = re.search(r'"kind"\s*:\s*"([^"]*)"', chunk)
+        text = _clean(text_match.group(1))
+        if not text:
+            continue
+        suggestions.append(
+            {
+                "text": text,
+                "note": _clean(note_match.group(1)) if note_match else "",
+                "kind": _clean(kind_match.group(1)) if kind_match else "topic",
+            }
+        )
+        if len(suggestions) >= limit:
+            break
+    return suggestions
+
+
 @dataclass
 class ForecastImportPreview:
     member_name: str
@@ -2101,6 +2163,22 @@ class MindmapService:
         child_count = max(2, min(int(max_children or 5), 8))
         with self.db.connection() as conn:
             context = self._entity_context(conn, target, entity_id)
+        expand_schema = {
+            "name": "mindmap_expand",
+            "schema": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "text": {"type": "string"},
+                        "note": {"type": "string"},
+                        "kind": {"type": "string"},
+                    },
+                    "required": ["text"],
+                    "additionalProperties": False,
+                },
+            },
+        }
         prompt = (
             f"{context}\n\nSelected node title: {node_text}\nSelected node note: {node_note or '-'}\n\n"
             f"Suggest {child_count} useful child topics for a mind map. "
@@ -2111,15 +2189,20 @@ class MindmapService:
             "You design concise, practical business mind maps. Return only valid JSON with no prose.",
             prompt,
             lane="text",
+            json_schema=expand_schema,
         )
         try:
-            payload = json.loads(raw)
+            payload = _load_json_loose(raw)
         except json.JSONDecodeError:
-            payload = []
-            for line in raw.splitlines():
-                clean = _clean(line).lstrip("-0123456789. ")
-                if clean:
-                    payload.append({"text": clean, "note": "", "kind": "topic"})
+            payload = _extract_expand_suggestions(raw, child_count)
+            if not payload:
+                payload = []
+                for line in raw.splitlines():
+                    clean = _clean(line).lstrip("-0123456789. ")
+                    if clean and clean not in {"```json", "```", "[", "]", "{", "}", ","} and not clean.startswith('"note":'):
+                        payload.append({"text": clean, "note": "", "kind": "topic"})
+        if isinstance(payload, dict):
+            payload = payload.get("items") or payload.get("nodes") or []
         if not isinstance(payload, list):
             raise ValidationError("AI expand returned an invalid response.")
         suggestions: list[dict[str, Any]] = []
@@ -2155,8 +2238,27 @@ class MindmapService:
         target = self._validate_entity(entity_type)
         with self.db.connection() as conn:
             context = self._entity_context(conn, target, entity_id)
-        polished_text = ai_service.polish_text(node_text, context=f"{context}\n\nPolish this node title.")
-        polished_note = ai_service.polish_text(node_note, context=f"{context}\n\nPolish this node note.") if _clean(node_note) else ""
+        context_hint = _clean(context.splitlines()[0] if context else "")
+        polished_text = _normalize_model_text(
+            ai_service._call_model(
+                "You polish a single mindmap node title. Keep it concise, specific, and actionable. "
+                "Do not add new facts. Return only the rewritten title as one short line.",
+                f"Entity context: {context_hint or entity_type}\nRewrite only the node title below.\nTitle: {node_text}",
+                lane="text",
+                max_output_tokens=120,
+            )
+        ) or _clean(node_text)
+        polished_note = ""
+        if _clean(node_note):
+            polished_note = _normalize_model_text(
+                ai_service._call_model(
+                    "You polish a single mindmap node note. Keep the meaning, do not add new facts, and stay compact. "
+                    "Return only the rewritten note in 1-3 short sentences or bullets.",
+                    f"Entity context: {context_hint or entity_type}\nRewrite only the node note below.\nNote: {node_note}",
+                    lane="text",
+                    max_output_tokens=220,
+                )
+            ) or _clean(node_note)
         return {"text": polished_text, "note": polished_note}
 
     def ai_smart_create(

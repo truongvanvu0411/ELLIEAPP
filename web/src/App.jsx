@@ -1,4 +1,4 @@
-import {
+﻿import {
   createContext,
   startTransition,
   useContext,
@@ -634,6 +634,7 @@ export default function App() {
               path="/dashboard"
               element={
                 <DashboardView
+                  bootstrap={bootstrap}
                   onNotice={(message) => pushToast(message, "info")}
                   onError={(message) => pushToast(message, "error")}
                   onEditTask={openTaskEditor}
@@ -655,6 +656,7 @@ export default function App() {
               path="/customers"
               element={
                 <CustomersView
+                  bootstrap={bootstrap}
                   onNotice={(message) => pushToast(message, "info")}
                   onError={(message) => pushToast(message, "error")}
                   onBootstrapChange={loadBootstrap}
@@ -738,12 +740,14 @@ export default function App() {
   );
 }
 
-function DashboardView({ onNotice, onError, onEditTask, taskRefreshTick }) {
+function DashboardView({ bootstrap, onNotice, onError, onEditTask, taskRefreshTick }) {
   const { t } = useI18n();
-  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [forecast, setForecast] = useState(null);
   const [kpiModal, setKpiModal] = useState(null);
+  const [showOpportunityModal, setShowOpportunityModal] = useState(false);
+  const [editingOpportunity, setEditingOpportunity] = useState(null);
+  const [opportunityFormDirty, setOpportunityFormDirty] = useState(false);
   const [forecastFilters, setForecastFilters] = useState({
     member: "",
     customer_id: "",
@@ -754,11 +758,23 @@ function DashboardView({ onNotice, onError, onEditTask, taskRefreshTick }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  async function loadDashboardSummary() {
+    const payload = await api.getDashboard();
+    setData(payload);
+    setError("");
+    return payload;
+  }
+
+  async function loadForecastPanel(filters = forecastFilters) {
+    const payload = await api.getForecastDashboard(filters);
+    setForecast(payload);
+    return payload;
+  }
+
   useEffect(() => {
     let isActive = true;
     setLoading(true);
-    api
-      .getDashboard()
+    loadDashboardSummary()
       .then((payload) => {
         if (isActive) {
           setData(payload);
@@ -783,8 +799,7 @@ function DashboardView({ onNotice, onError, onEditTask, taskRefreshTick }) {
 
   useEffect(() => {
     let active = true;
-    api
-      .getForecastDashboard(forecastFilters)
+    loadForecastPanel(forecastFilters)
       .then((payload) => {
         if (active) {
           setForecast(payload);
@@ -830,6 +845,66 @@ function DashboardView({ onNotice, onError, onEditTask, taskRefreshTick }) {
   const overdueTasks = metrics.overdue_tasks || [];
   const dueSoonTasks = metrics.due_soon_tasks || [];
 
+  async function refreshDashboardPanels() {
+    await Promise.all([loadDashboardSummary(), loadForecastPanel()]);
+  }
+
+  async function openOpportunityEditor(opportunityOrId) {
+    const opportunityId =
+      typeof opportunityOrId === "number"
+        ? opportunityOrId
+        : Number(opportunityOrId?.opportunity_id || opportunityOrId?.id || 0);
+    if (!opportunityId) {
+      onNotice("Forecast row nay chua duoc linked voi co hoi.");
+      return;
+    }
+    try {
+      const payload = await api.getOpportunity(opportunityId);
+      setEditingOpportunity(payload.opportunity);
+      setShowOpportunityModal(true);
+    } catch (err) {
+      onError(err.message);
+    }
+  }
+
+  async function handleSaveOpportunity(formData) {
+    if (!editingOpportunity?.id) {
+      return;
+    }
+    try {
+      await api.updateOpportunity(editingOpportunity.id, formData);
+      setOpportunityFormDirty(false);
+      setShowOpportunityModal(false);
+      setEditingOpportunity(null);
+      await refreshDashboardPanels();
+      onNotice(t("opportunities.updated"));
+    } catch (err) {
+      onError(err.message);
+    }
+  }
+
+  async function handleDeleteOpportunity(opportunityId) {
+    if (!window.confirm(t("opportunities.deleteConfirm"))) {
+      return;
+    }
+    try {
+      await api.deleteOpportunity(opportunityId);
+      setOpportunityFormDirty(false);
+      setShowOpportunityModal(false);
+      setEditingOpportunity(null);
+      await refreshDashboardPanels();
+      onNotice(t("opportunities.deleted"));
+    } catch (err) {
+      onError(err.message);
+    }
+  }
+
+  function closeOpportunityModal() {
+    setOpportunityFormDirty(false);
+    setShowOpportunityModal(false);
+    setEditingOpportunity(null);
+  }
+
   function openKpiModal(type) {
     if (type === "opportunities") {
       setKpiModal({
@@ -840,7 +915,7 @@ function DashboardView({ onNotice, onError, onEditTask, taskRefreshTick }) {
             emptyMessage={t("common.nothingHere")}
             onSelect={(item) => {
               setKpiModal(null);
-              navigate(`/opportunities?selected=${item.id}`);
+              openOpportunityEditor(item.id);
             }}
           />
         ),
@@ -873,7 +948,7 @@ function DashboardView({ onNotice, onError, onEditTask, taskRefreshTick }) {
   }
 
   return (
-    <section className="page-layout">
+    <section className="page-layout dashboard-page">
       <section className="metric-row">
         <MetricCard
           icon={BriefcaseBusiness}
@@ -903,12 +978,13 @@ function DashboardView({ onNotice, onError, onEditTask, taskRefreshTick }) {
         />
       </section>
 
-      <Panel title="Forecast Dashboard" subtitle="Target / Actual / Expected / Gap in VND">
+      <Panel title="Forecast Dashboard" subtitle="Target / Actual / Expected / Gap in VND" className="dashboard-forecast-panel">
         <ForecastDashboardPanel
           data={forecast || data.forecast}
           filters={forecastFilters}
           customers={forecastCustomers}
           onFilterChange={(patch) => setForecastFilters((current) => ({ ...current, ...patch }))}
+          onRecordSelect={(row) => openOpportunityEditor(row)}
         />
       </Panel>
 
@@ -917,12 +993,79 @@ function DashboardView({ onNotice, onError, onEditTask, taskRefreshTick }) {
           {kpiModal?.body || <InlineState title={t("dashboard.empty")} body={t("common.nothingHere")} compact />}
         </div>
       </Modal>
+      <Modal
+        open={showOpportunityModal}
+        title={editingOpportunity ? t("opportunities.edit") : t("opportunities.create")}
+        onClose={closeOpportunityModal}
+        dirty={opportunityFormDirty}
+        formId="dashboard-opportunity-form"
+      >
+        {({ requestClose }) => (
+          <OpportunityForm
+            formId="dashboard-opportunity-form"
+            bootstrap={bootstrap}
+            initialData={editingOpportunity}
+            onDirtyChange={setOpportunityFormDirty}
+            onCancel={requestClose}
+            onDelete={editingOpportunity?.id ? () => handleDeleteOpportunity(editingOpportunity.id) : null}
+            onSubmit={handleSaveOpportunity}
+          />
+        )}
+      </Modal>
     </section>
   );
 }
 
-function CustomersView({ onNotice, onError, onBootstrapChange }) {
+function CustomerOpportunityTable({ opportunities = [], onSelect, onEdit }) {
+  if (!opportunities.length) {
+    return <InlineState title="Chua co co hoi lien quan" body="Khach hang nay hien chua co co hoi nao." compact />;
+  }
+
+  return (
+    <div className="customer-opportunity-table">
+      <div className="customer-opportunity-table-head">
+        <span>Co hoi</span>
+        <span>Pipeline</span>
+        <span>Uu tien</span>
+        <span>Certainty</span>
+        <span>Expected</span>
+        <span />
+      </div>
+      <div className="customer-opportunity-table-body">
+        {opportunities.map((item) => {
+          const expectedRevenue =
+            Number(item.expected_revenue || 0) ||
+            Number(item.expected_revenue_onsite || 0) + Number(item.expected_revenue_offshore || 0);
+          return (
+            <div key={item.id} className="customer-opportunity-table-row">
+              <strong title={item.title}>{item.title}</strong>
+              <span title={item.pipeline_status || "-"}>{item.pipeline_status || "-"}</span>
+              <span title={item.priority_stage || "-"}>{item.priority_stage || "-"}</span>
+              <span title={item.forecast_certainty || "-"}>{item.forecast_certainty || "-"}</span>
+              <span title={expectedRevenue ? formatExpectedRevenue(expectedRevenue) : "-"}>
+                {expectedRevenue ? formatExpectedRevenue(expectedRevenue) : "-"}
+              </span>
+              <div className="customer-opportunity-table-actions">
+                <button
+                  type="button"
+                  className="icon-button tiny-icon-button"
+                  onClick={() => onEdit?.(item)}
+                  aria-label={`Edit opportunity ${item.title}`}
+                >
+                  <PencilLine size={14} />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function CustomersView({ bootstrap, onNotice, onError, onBootstrapChange }) {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const [customers, setCustomers] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
@@ -932,6 +1075,9 @@ function CustomersView({ onNotice, onError, onBootstrapChange }) {
   const [draft, setDraft] = useState({ name: "", note: "" });
   const [editingId, setEditingId] = useState(null);
   const [editingValue, setEditingValue] = useState({ name: "", note: "" });
+  const [showOpportunityModal, setShowOpportunityModal] = useState(false);
+  const [editingOpportunity, setEditingOpportunity] = useState(null);
+  const [opportunityFormDirty, setOpportunityFormDirty] = useState(false);
   const [working, setWorking] = useState(false);
 
   useEffect(() => {
@@ -1027,6 +1173,64 @@ function CustomersView({ onNotice, onError, onBootstrapChange }) {
     }
   }
 
+  async function openOpportunityEditor(opportunityId) {
+    try {
+      const payload = await api.getOpportunity(opportunityId);
+      setEditingOpportunity(payload.opportunity);
+      setShowOpportunityModal(true);
+    } catch (err) {
+      onError(err.message);
+    }
+  }
+
+  async function refreshCustomerPanels() {
+    const list = await api.getCustomers();
+    setCustomers(list);
+    if (selectedId) {
+      const payload = await api.getCustomer(selectedId);
+      setDetail(payload);
+    }
+    await onBootstrapChange({ silent: true });
+  }
+
+  async function handleSaveOpportunity(formData) {
+    if (!editingOpportunity?.id) {
+      return;
+    }
+    try {
+      await api.updateOpportunity(editingOpportunity.id, formData);
+      setOpportunityFormDirty(false);
+      setShowOpportunityModal(false);
+      setEditingOpportunity(null);
+      await refreshCustomerPanels();
+      onNotice(t("opportunities.updated"));
+    } catch (err) {
+      onError(err.message);
+    }
+  }
+
+  async function handleDeleteOpportunity(opportunityId) {
+    if (!window.confirm(t("opportunities.deleteConfirm"))) {
+      return;
+    }
+    try {
+      await api.deleteOpportunity(opportunityId);
+      setOpportunityFormDirty(false);
+      setShowOpportunityModal(false);
+      setEditingOpportunity(null);
+      await refreshCustomerPanels();
+      onNotice(t("opportunities.deleted"));
+    } catch (err) {
+      onError(err.message);
+    }
+  }
+
+  function closeOpportunityModal() {
+    setOpportunityFormDirty(false);
+    setShowOpportunityModal(false);
+    setEditingOpportunity(null);
+  }
+
   return (
     <section className="page-layout customer-page">
       {error && !customers.length ? (
@@ -1052,7 +1256,7 @@ function CustomersView({ onNotice, onError, onBootstrapChange }) {
       </Panel>
 
       <div className="split-grid customer-detail-grid">
-        <Panel title={t("customers.title")} subtitle={t("customers.emptyBody")}>
+        <Panel title={t("customers.title")} subtitle={t("customers.emptyBody")} className="customer-list-panel">
           {loading ? (
             <PageSkeleton label={t("customers.loading")} compact />
           ) : customers.length ? (
@@ -1142,18 +1346,19 @@ function CustomersView({ onNotice, onError, onBootstrapChange }) {
         </Panel>
 
         <div className="customer-detail-stack">
-          <Panel title={detail?.customer?.name || "Customer Revenue"} subtitle={detail?.customer?.note || "Revenue summary by linked forecast lines"}>
+          <Panel
+            title={detail?.customer?.name || "Co hoi lien quan"}
+            subtitle={detail?.customer?.note || "Chon khach hang de xem danh sach co hoi lien quan."}
+            className="customer-opportunities-panel"
+          >
             {detail ? (
-              <div className="revenue-summary-list">
-                {Object.entries(detail.monthly_rev_vnd || {}).slice(0, 12).map(([monthKey, amount]) => (
-                  <div key={monthKey} className="revenue-summary-row">
-                    <span>{monthKey}</span>
-                    <strong>{Number(amount || 0).toLocaleString("en-US")}</strong>
-                  </div>
-                ))}
-              </div>
+              <CustomerOpportunityTable
+                opportunities={detail.opportunities || []}
+                onSelect={(item) => navigate(`/opportunities?selected=${item.id}`)}
+                onEdit={(item) => openOpportunityEditor(item.id)}
+              />
             ) : (
-              <InlineState title="No customer selected" body="Choose a customer to inspect revenue." compact />
+              <InlineState title="No customer selected" body="Choose a customer to inspect linked opportunities." compact />
             )}
           </Panel>
           <Panel title="Customer Mindmap" subtitle="Open the full editor for account planning, relations, and AI expansion.">
@@ -1170,6 +1375,25 @@ function CustomersView({ onNotice, onError, onBootstrapChange }) {
           </Panel>
         </div>
       </div>
+      <Modal
+        open={showOpportunityModal}
+        title={editingOpportunity ? t("opportunities.edit") : t("opportunities.create")}
+        onClose={closeOpportunityModal}
+        dirty={opportunityFormDirty}
+        formId="customer-opportunity-form"
+      >
+        {({ requestClose }) => (
+          <OpportunityForm
+            formId="customer-opportunity-form"
+            bootstrap={bootstrap}
+            initialData={editingOpportunity}
+            onDirtyChange={setOpportunityFormDirty}
+            onCancel={requestClose}
+            onDelete={editingOpportunity?.id ? () => handleDeleteOpportunity(editingOpportunity.id) : null}
+            onSubmit={handleSaveOpportunity}
+          />
+        )}
+      </Modal>
     </section>
   );
 }
@@ -1186,6 +1410,7 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
   const [error, setError] = useState("");
   const [mode, setMode] = useState("table");
   const [opportunitySearch, setOpportunitySearch] = useState("");
+  const [customerFilter, setCustomerFilter] = useState("");
   const [stageFilter, setStageFilter] = useState("All Stages");
   const [statusFilter, setStatusFilter] = useState("All Statuses");
   const [page, setPage] = useState(1);
@@ -1401,14 +1626,26 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
   const timeline = buildTimeline(detail);
 
   const activeOpportunity = detail?.opportunity;
+  const customerOptions = useMemo(
+    () =>
+      Array.from(
+        new Map(
+          opportunities
+            .filter((item) => item.customer_id && item.customer_name)
+            .map((item) => [item.customer_id, { id: item.customer_id, name: item.customer_name }]),
+        ).values(),
+      ).sort((a, b) => a.name.localeCompare(b.name)),
+    [opportunities],
+  );
   const filteredOpportunities = opportunities.filter((item) => {
     const text = deferredOpportunitySearch.trim().toLowerCase();
-    if (!text) {
-      return true;
-    }
-    return [item.title, item.customer_name, item.department_name, item.external_pic_name, item.pipeline_status]
+    const matchesCustomer = !customerFilter || String(item.customer_id || "") === customerFilter;
+    const matchesText =
+      !text ||
+      [item.title, item.customer_name, item.department_name, item.external_pic_name, item.pipeline_status]
       .filter(Boolean)
       .some((value) => value.toLowerCase().includes(text));
+    return matchesCustomer && matchesText;
   });
   const stageOptions = useMemo(
     () => ["All Stages", ...(detail?.stages || []).map((stage) => stage.stage_name)],
@@ -1457,14 +1694,27 @@ function OpportunitiesView({ bootstrap, onNotice, onError, onEditTask, onTaskPat
               </button>
             </div>
           </div>
-          <label className="searchbox rail-search">
-            <Search size={15} />
-            <input
-              value={opportunitySearch}
-              onChange={(event) => setOpportunitySearch(event.target.value)}
-              placeholder={t("opportunities.search")}
-            />
-          </label>
+          <div className="rail-filters">
+            <label className="searchbox rail-search">
+              <Search size={15} />
+              <input
+                value={opportunitySearch}
+                onChange={(event) => setOpportunitySearch(event.target.value)}
+                placeholder={t("opportunities.search")}
+              />
+            </label>
+            <label className="select-field compact-filter rail-filter-select">
+              <span>{t("opportunities.customer")}</span>
+              <select value={customerFilter} onChange={(event) => setCustomerFilter(event.target.value)}>
+                <option value="">Tat ca khach hang</option>
+                {customerOptions.map((item) => (
+                  <option key={item.id} value={String(item.id)}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <div className="rail-list">
             {loadingList ? (
               <PageSkeleton label={t("opportunities.loadingList")} compact />
@@ -2531,7 +2781,7 @@ function SystemSettingsPanel({ initialValue, onSaved, onError }) {
   );
 }
 
-function Panel({ title, subtitle, actionLabel, children }) {
+function Panel({ title, subtitle, actionLabel, children, className = "" }) {
   const resolvedSubtitle =
     title === "System Settings"
       ? "Set the default JPY to VND exchange rate used across the app."
@@ -2539,7 +2789,7 @@ function Panel({ title, subtitle, actionLabel, children }) {
         ? "Choose the active AI service, then configure its API key and models in one place."
         : subtitle;
   return (
-    <section className="panel reveal">
+    <section className={`panel reveal ${className}`.trim()}>
       <div className="panel-header">
         <div>
           <div className="panel-title">{title}</div>

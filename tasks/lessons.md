@@ -127,3 +127,5 @@
 - 2026-03-22: A one-cell drift in a day-based timeline can be a timezone serialization bug, not a drag math bug.
   Detection signal: resizing the right edge of a Gantt bar in Asia/Tokyo always shifted the saved range by exactly one day on mouseup, and logs showed `startDate`/`endDate` changing after commit even when the draft slots were correct.
   Prevention rule: never serialize local day slots with `toISOString().slice(0, 10)` in the web client; parse `YYYY-MM-DD` strings as local dates and format input values with local year/month/day helpers so slot-based timelines stay stable across positive UTC offsets.
+
+- 2026-03-30: After changing AI provider/model routing, smoke-test each feature endpoint (expand, polish, summarize, smart create, convert) on the live server. Gemini may still wrap JSON in code fences even with JSON-oriented prompting, so response parsing must tolerate fenced or partially malformed JSON instead of line-splitting into junk nodes.
